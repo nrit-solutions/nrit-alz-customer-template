@@ -20,6 +20,18 @@ infrastructure goes into `live/` as units; see
 [Add a workload unit](https://docs.nrit.cloud/scenarios/options/add-a-workload-unit/).
 `mise.toml` pins the toolchain for local runs.
 
+## Related repositories
+
+- `nrit-solutions/tfpr`: the engine. The callers in `.github/workflows/`
+  pin one of its release tags.
+- The template: the repository that customer repositories like this one are
+  generated from.
+- The bootstrap: creates this repository from the template and sets its
+  variables, secrets and environments. See
+  [Bootstrap a customer](https://docs.nrit.cloud/setup/bootstrap/).
+- The runner image: the signed self-hosted runner image the bootstrap
+  imports into the tenant's registry. The jobs here run on it.
+
 ## License
 
 `LICENSE` is Apache-2.0 and covers this repository's files. The engine and
