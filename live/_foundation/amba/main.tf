@@ -46,7 +46,7 @@ locals {
 
 module "amba_resources" {
   source  = "Azure/avm-ptn-monitoring-amba-alz/azurerm"
-  version = "0.4.0"
+  version = "0.5.0"
 
   location                            = local.context.location
   root_management_group_name          = "alz"
@@ -58,7 +58,7 @@ module "amba_resources" {
 
 module "amba_policy" {
   source  = "Azure/avm-ptn-alz/azurerm"
-  version = "0.23.0"
+  version = "0.24.0"
 
   architecture_name  = "amba"
   parent_resource_id = data.azapi_client_config.current.tenant_id
