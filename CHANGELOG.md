@@ -25,6 +25,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `_foundation/landing-zones`: the ALZ library moves from `platform/alz`
+  2026.10.0 to 2026.11.0, and `avm-ptn-alz` from 0.23.0 to 0.24.0 in
+  `landing-zones` and `amba`. The `alz` provider constraint `~> 0.22` now
+  resolves to 0.22.2, which grants policy identities only the roles their
+  DeployIfNotExists and Modify policies need. On an existing tenant the
+  first plan replaces `Deploy-Diag-LogsCat` and both `Enforce-GR-Automation0`
+  assignments, creates `Enforce-Guardrails-Automation_20260910`, adds
+  Windows VM hotpatch to the Compute guardrails (still `DoNotEnforce`), and
+  trims the `Deploy-MCSB2-Monitoring` identity from seven broad roles at the
+  intermediate root to the two Cognitive Services roles it uses.
+  `Deploy-Diag-LogsCat` now uses the `allLogs` category group instead of
+  `audit`: expect more Log Analytics ingestion where Front Door, Container
+  Apps or other busy resources are in scope. Override it back to the audit
+  initiative in `policy_assignments_to_modify` if the volume does not fit the
+  budget.
 - AVM module in the `vwan-firewall` example: virtual WAN connectivity 0.18.0
   to 0.18.2. No input changes: 0.18.1 adds static routes on hub connections,
   0.18.2 fixes a firewall replacement trigger and adds an optional `location`
