@@ -56,6 +56,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   hub and spoke 0.18.2 needs the same `location` line.
 - AVM modules in `examples/`: Resource Group 0.4.0 to 0.5.0 and Storage Account
   0.10.0 to 0.11.0.
+- tfpr v12.9.4 to v12.10.0 in all five callers (v12.9.5 included). The
+  scheduled drift run now fails when a unit's plan errors or a selected unit
+  produces no result; drift alone stays green, and each failure is an error
+  annotation naming the unit. Install tokens in GitHub's longer, punctuated
+  form are fully redacted in logs, and the engine builds with Go 1.26.12.
+  No caller change besides the pin.
 - tfpr v12.9.3 to v12.9.4 in all five callers: a plan whose only change is
   a moved address now applies instead of being skipped as "no changes", so a
   module bump that moves a resource reaches state and does not show up as
