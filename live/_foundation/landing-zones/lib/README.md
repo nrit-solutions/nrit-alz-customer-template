@@ -11,13 +11,16 @@ stock library. The tooling also accepts YAML if you need inline comments.
   the stock `alz` architecture with `baseline_root` in place of `root` and the
   `baseline_tags` archetype added on the root.
 - `archetype_definitions/baseline_root`: an override of the stock `root` archetype
-  that removes `Deploy-SvcHealth-BuiltIn`. The `amba` unit's
+  that adds the two allowed-locations assignments and removes `Deploy-SvcHealth-BuiltIn`. The `amba` unit's
   `Deploy-AMBA-Res-SvcHlth` deploys the same built-in Service Health policy, so
   keeping both would create duplicate alert rules and action groups.
 - `archetype_definitions/baseline_tags`: the tag-governance archetype.
 - `policy_set_definitions/Enforce-Tag-Governance`: the tag-governance initiative.
 - `policy_definitions/Deny-Tag-NotAllowedValues`: a custom deny-on-tag-value policy.
 - `policy_assignments/Enforce-Tag-Gov`: the assignment placed by `baseline_tags`.
+- `policy_assignments/Deny-Resource-Locations` and `Deny-RSG-Locations`: the built-in
+  allowed-locations policies for resources and resource groups, added on the root by
+  `baseline_root`. The region list and the enforcement mode are set in `../main.tf`.
 
 ## On a library upgrade
 

@@ -2,7 +2,10 @@
   "$schema": "https://raw.githubusercontent.com/Azure/Azure-Landing-Zones-Library/main/schemas/archetype_override.json",
   "name": "baseline_root",
   "base_archetype": "root",
-  "policy_assignments_to_add": [],
+  "policy_assignments_to_add": [
+    "Deny-Resource-Locations",
+    "Deny-RSG-Locations"
+  ],
   "policy_assignments_to_remove": [
     "Deploy-SvcHealth-BuiltIn"
   ],

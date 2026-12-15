@@ -56,12 +56,28 @@ locals {
     }
   }
 
+  # Add a paired or secondary region here before deploying into it. Global resources are exempt in the built-in.
+  allowed_locations = [local.context.location]
+
   # Tag governance stays in Audit while resource groups are reconciled; the
   # placeholder DDoS assignment is disabled so VNet creates work. Defender for
   # AI is the one Defender plan the stock assignment leaves on, so it is turned off.
+  # Allowed locations ship DoNotEnforce, like the other guardrails, until compliance is reviewed.
   policy_assignments_to_modify = {
     alz = {
       policy_assignments = {
+        Deny-Resource-Locations = {
+          enforcement_mode = "DoNotEnforce"
+          parameters = {
+            listOfAllowedLocations = jsonencode({ value = local.allowed_locations })
+          }
+        }
+        Deny-RSG-Locations = {
+          enforcement_mode = "DoNotEnforce"
+          parameters = {
+            listOfAllowedLocations = jsonencode({ value = local.allowed_locations })
+          }
+        }
         Enforce-Tag-Gov = {
           parameters = {
             rgMandatoryTagsEffect = jsonencode({ value = "Audit" })
