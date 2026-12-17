@@ -64,7 +64,7 @@ the truth.
 
 ## Layout
 
-```
+```text
 <repo>/
 ├── AGENTS.md, README.md, ONBOARDING.md, CHANGELOG.md, LICENSE
 ├── mise.toml                    # the pinned toolchain (terraform, terragrunt, linters)
@@ -241,7 +241,7 @@ abbreviation from the CAF
 and `route`). Whether the name carries an environment depends on where the
 unit sits in the tree.
 
-```
+```text
 Platform, under _foundation/ and platform/
   <type abbreviation>-<purpose>-<region>[-<instance>]
   "${abbrev}-${purpose}-${local.context.location_short}"
