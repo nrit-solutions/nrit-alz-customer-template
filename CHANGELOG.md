@@ -9,6 +9,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Markdown lint: a pinned `markdownlint-cli2` pre-commit hook, configured in
+  `.markdownlint-cli2.jsonc`, so the pre-commit job in `tfpr-pr.yml` runs it
+  on every pull request. Line length (MD013) and inline HTML (MD033) are off,
+  and repeated headings (MD024) only fail between siblings, such as
+  `### Added` in each changelog section. `mise.toml` now pins `node`, which
+  runs the hook. The existing findings are fixed: code fence languages in
+  `AGENTS.md`, bare links in `SECURITY.md`, and a top-level heading in the
+  pull request template.
+
 - Azure/policy-library-avm `v1.0.0` as two report-only conftest rows:
   "Security scan (avmsec)" (high-severity rules only) and "Reliability check
   (APRL)" (every rule), through tfpr's `avm-policy-gate.sh`, which fetches
