@@ -1,0 +1,119 @@
+# Unit tests for tags.rego. Activate both files together, then run `conftest verify --policy policy`.
+package main_test
+
+import data.main
+import rego.v1
+
+complete_tags := {
+	"app": "billing",
+	"opsteam": "platform",
+	"criticality": "low",
+	"confidentiality": "private",
+}
+
+tags_without_app := object.remove(complete_tags, ["app"])
+
+azurerm_group(actions, tags) := {
+	"address": "azurerm_resource_group.this",
+	"type": "azurerm_resource_group",
+	"change": {"actions": actions, "after": {"name": "rg-example", "tags": tags}},
+}
+
+azapi_group(actions, tags) := {
+	"address": "azapi_resource.rg",
+	"type": "azapi_resource",
+	"change": {"actions": actions, "after": {
+		"type": "Microsoft.Resources/resourceGroups@2024-03-01",
+		"name": "rg-example",
+		"tags": tags,
+	}},
+}
+
+denials(resource) := messages if {
+	messages := main.deny with input as {"resource_changes": [resource]}
+}
+
+only_denial_contains(resource, text) if {
+	messages := denials(resource)
+	count(messages) == 1
+	some message in messages
+	contains(message, text)
+}
+
+missing_app(address) := sprintf("%s: missing mandatory tag 'app'", [address])
+
+test_azurerm_group_without_mandatory_tag_is_denied if {
+	only_denial_contains(azurerm_group(["create"], tags_without_app), missing_app("azurerm_resource_group.this"))
+}
+
+test_azapi_group_without_mandatory_tag_is_denied if {
+	only_denial_contains(azapi_group(["create"], tags_without_app), missing_app("azapi_resource.rg"))
+}
+
+test_each_mandatory_tag_is_required if {
+	every tag in ["app", "opsteam", "criticality", "confidentiality"] {
+		only_denial_contains(
+			azurerm_group(["create"], object.remove(complete_tags, [tag])),
+			sprintf("missing mandatory tag '%s'", [tag]),
+		)
+	}
+}
+
+test_group_without_tags_is_denied if {
+	count(denials(azurerm_group(["create"], null))) == 4
+}
+
+test_empty_mandatory_tag_is_denied if {
+	tags := object.union(complete_tags, {"app": ""})
+	only_denial_contains(azurerm_group(["create"], tags), missing_app("azurerm_resource_group.this"))
+}
+
+test_value_outside_allowed_set_is_denied if {
+	tags := object.union(complete_tags, {"criticality": "urgent"})
+	only_denial_contains(azurerm_group(["create"], tags), "tag 'criticality' is 'urgent'")
+	only_denial_contains(azapi_group(["create"], tags), "tag 'criticality' is 'urgent'")
+}
+
+test_fully_tagged_group_is_not_denied if {
+	count(denials(azurerm_group(["create"], complete_tags))) == 0
+	count(denials(azapi_group(["create"], complete_tags))) == 0
+}
+
+test_destroy_is_not_denied if {
+	every group in [azurerm_group(["delete"], {}), azapi_group(["delete"], {})] {
+		destroy := json.patch(group, [{"op": "replace", "path": "/change/after", "value": null}])
+		count(denials(destroy)) == 0
+	}
+}
+
+test_no_op_is_not_denied if {
+	count(denials(azurerm_group(["no-op"], tags_without_app))) == 0
+	count(denials(azapi_group(["no-op"], tags_without_app))) == 0
+}
+
+test_replace_without_mandatory_tag_is_denied if {
+	actions := ["delete", "create"]
+	only_denial_contains(azurerm_group(actions, tags_without_app), missing_app("azurerm_resource_group.this"))
+	only_denial_contains(azapi_group(actions, tags_without_app), missing_app("azapi_resource.rg"))
+}
+
+test_create_before_destroy_replace_without_mandatory_tag_is_denied if {
+	actions := ["create", "delete"]
+	only_denial_contains(azurerm_group(actions, tags_without_app), missing_app("azurerm_resource_group.this"))
+	only_denial_contains(azapi_group(actions, tags_without_app), missing_app("azapi_resource.rg"))
+}
+
+test_replace_with_value_outside_allowed_set_is_denied if {
+	tags := object.union(complete_tags, {"criticality": "urgent"})
+	every actions in [["delete", "create"], ["create", "delete"]] {
+		only_denial_contains(azurerm_group(actions, tags), "tag 'criticality' is 'urgent'")
+		only_denial_contains(azapi_group(actions, tags), "tag 'criticality' is 'urgent'")
+	}
+}
+
+test_fully_tagged_replace_is_not_denied if {
+	every actions in [["delete", "create"], ["create", "delete"]] {
+		count(denials(azurerm_group(actions, complete_tags))) == 0
+		count(denials(azapi_group(actions, complete_tags))) == 0
+	}
+}

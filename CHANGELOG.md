@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `policy/tags_test.rego.example`: unit tests for the deny rules in the starter
+  tag policy. Activate it together with `policy/tags.rego.example`, then run
+  `conftest verify --policy policy`. Neither file is active.
+
 - Markdown lint: a pinned `markdownlint-cli2` pre-commit hook, configured in
   `.markdownlint-cli2.jsonc`, so the pre-commit job in `tfpr-pr.yml` runs it
   on every pull request. Line length (MD013) and inline HTML (MD033) are off,
@@ -153,3 +157,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   sensitive (connection strings, instrumentation and access keys, secrets,
   passwords, tokens, SAS), and the public entrypoint ships a security policy.
   No caller change.
+
+### Fixed
+
+- `policy/tags.rego.example`: a replaced resource group that misses a mandatory
+  tag, or carries a value outside the allowed set, is now denied. The policy
+  skipped every resource with a `delete` action, and a replace has one. A plain
+  destroy still passes. The inherited-tag warnings now cover a replace too. A
+  repository that already activated the policy needs the same one-line change.

@@ -1,9 +1,12 @@
 # Starter conftest policy for the tfpr policy gate. NOT ACTIVE.
 #
 # The gate globs `policy/*.rego`. This file ends in `.example`, so it does not
-# match and nothing here runs. To activate it:
+# match and nothing here runs. Activate it together with its unit tests, then run
+# the tests:
 #
 #   git mv policy/tags.rego.example policy/tags.rego
+#   git mv policy/tags_test.rego.example policy/tags_test.rego
+#   conftest verify --policy policy
 #
 # Read what it denies first. A `deny` fails the hook and blocks the merge gate,
 # so turning this on against an estate that is not yet tagged will stop pull
@@ -23,15 +26,16 @@
 #      to ship a policy that does nothing. Azure Verified Modules increasingly
 #      declare `azapi_resource` rather than an `azurerm_*` type, so match both
 #      shapes, as is_resource_group does below.
-#   2. `change.actions` is an ARRAY. A replace is ["delete","create"] and an
-#      unchanged resource is ["no-op"]. Test membership with `in`, never
-#      actions[0].
+#   2. `change.actions` is an ARRAY. A replace is ["delete","create"] or
+#      ["create","delete"], and an unchanged resource is ["no-op"]. Test
+#      membership with `in`, never actions[0].
 #   3. `change.after` is null on a destroy. Guard it, or the rule evaluates to
 #      undefined and a deny silently fails open.
 #   4. An empty string is a present value. `not tags[key]` passes a tag set to
 #      "", so check the value too.
 #
-# Test a change before trusting it, against a plan you know should fail:
+# Test a change before trusting it: add a case to tags_test.rego, and run the
+# policy against a plan you know should fail:
 #
 #   conftest test --policy policy --namespace main <plan.json>
 #
@@ -60,11 +64,9 @@ is_resource_group(resource) if {
 	startswith(resource.change.after.type, "Microsoft.Resources/resourceGroups@")
 }
 
-# Resource groups this plan creates or changes. Destroys and no-ops drop out
-# here rather than in every rule below.
+# No-ops and destroys (null `after`) drop out here. A replace keeps its `after`, so it stays in.
 managed_resource_groups contains rg if {
 	rg := input.resource_changes[_]
-	not "delete" in rg.change.actions
 	not "no-op" in rg.change.actions
 	rg.change.after != null
 	is_resource_group(rg)
