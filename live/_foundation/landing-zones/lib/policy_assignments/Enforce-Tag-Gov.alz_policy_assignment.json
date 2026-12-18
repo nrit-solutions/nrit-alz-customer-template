@@ -8,13 +8,13 @@
     "type": "SystemAssigned"
   },
   "properties": {
-    "description": "Enforces the platform baseline tagging strategy, using the Cloud Adoption Framework tag keys: resource groups must carry the mandatory tags (app, opsteam, criticality, confidentiality) with allowed values, and resources inherit the baseline tags from their subscription and resource group when missing. Reference: https://learn.microsoft.com/azure/cloud-adoption-framework/ready/azure-best-practices/resource-tagging",
+    "description": "Enforces the platform baseline tagging strategy, using the Cloud Adoption Framework tag keys: resource groups must carry the mandatory tags (env, app, opsteam, criticality, confidentiality) with allowed values, and resources inherit the baseline tags from their subscription and resource group when missing. Reference: https://learn.microsoft.com/azure/cloud-adoption-framework/ready/azure-best-practices/resource-tagging",
     "displayName": "Enforce baseline tag governance",
     "policyDefinitionId": "/providers/Microsoft.Management/managementGroups/placeholder/providers/Microsoft.Authorization/policySetDefinitions/Enforce-Tag-Governance",
     "enforcementMode": "Default",
     "nonComplianceMessages": [
       {
-        "message": "Baseline tag governance {enforcementMode} be applied: resource groups need the mandatory tags (app, opsteam, criticality, confidentiality) with allowed values."
+        "message": "Baseline tag governance {enforcementMode} be applied: resource groups need the mandatory tags (env, app, opsteam, criticality, confidentiality) with allowed values."
       }
     ],
     "scope": "/providers/Microsoft.Management/managementGroups/placeholder",

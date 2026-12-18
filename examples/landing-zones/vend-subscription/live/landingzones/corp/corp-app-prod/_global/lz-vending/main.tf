@@ -35,13 +35,12 @@ module "subscription_vending" {
   subscription_billing_scope = local.subscription_billing_scope
   subscription_workload      = "Production"
 
-  # Tags on the subscription itself. The ALZ inherit-tag policy copies
-  # businessunit, env and costcenter from here onto every resource group that
-  # lacks them, so this is the place for the three subscription-level tags.
+  # The owner and the payer; env is set per resource group. The ALZ inherit-tag
+  # policies only add a missing tag, never change a value, and tag resources,
+  # not resource groups.
   subscription_tags = {
     businessunit = local.context.business_unit
-    env          = local.context.environment
-    costcenter   = "app"
+    costcenter   = local.context.cost_center
   }
 
   # Place the subscription under its archetype. "corp" for a corp-connected

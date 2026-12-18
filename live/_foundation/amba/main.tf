@@ -8,11 +8,13 @@ locals {
 
   # AMBA's remediation re-creates this RG with the ALZMonitorResourceGroupTags
   # policy parameter, replacing its tag set, so Terraform and the policy must
-  # carry the same tags or they overwrite each other on every cycle.
+  # carry the same tags or they overwrite each other on every cycle. The policy
+  # creates this RG in every subscription, so all of them carry the platform's
+  # owner and cost center: the platform team runs the alerts.
   amba_resource_group_tags = {
     businessunit        = local.context.business_unit
     env                 = local.context.environment
-    costcenter          = "platform"
+    costcenter          = local.context.cost_center
     app                 = "alz-platform-foundation"
     opsteam             = "platform-team"
     criticality         = "mission-critical"

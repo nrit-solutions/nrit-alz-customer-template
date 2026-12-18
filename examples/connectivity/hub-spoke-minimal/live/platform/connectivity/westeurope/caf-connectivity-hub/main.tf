@@ -6,7 +6,7 @@ locals {
   tags = {
     businessunit    = local.context.business_unit
     env             = local.context.environment
-    costcenter      = "platform"
+    costcenter      = local.context.cost_center
     app             = "alz-connectivity-hub-and-spoke"
     opsteam         = "platform-team"
     criticality     = "mission-critical"

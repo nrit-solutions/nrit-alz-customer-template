@@ -35,11 +35,15 @@ module "subscription_vending" {
   subscription_update_existing = true
   subscription_display_name    = local.subscription_display_name
 
-  # update_existing also makes the module own the subscription tags object, and
-  # an empty map keeps it unmanaged. The ALZ inherit-tag policy copies
-  # businessunit, env and costcenter down from here, so set them on the
-  # resource groups instead unless you want every resource restamped.
-  subscription_tags = {}
+  # Check the current values before the first apply: the module overwrites a tag
+  # with the same name and keeps the others. Look for another casing too, such
+  # as BusinessUnit, which Azure treats as the same tag. env is set per resource
+  # group. The ALZ inherit-tag policies only add a missing tag, never change a
+  # value, and tag resources, not resource groups.
+  subscription_tags = {
+    businessunit = local.context.business_unit
+    costcenter   = local.context.cost_center
+  }
 
   # Place the subscription under its archetype. "corp" for a corp-connected
   # landing zone, "online" for an internet-facing one; nothing else differs.

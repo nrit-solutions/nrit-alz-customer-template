@@ -41,11 +41,12 @@ package main
 
 import rego.v1
 
-mandatory_tags := ["app", "opsteam", "criticality", "confidentiality"]
+mandatory_tags := ["env", "app", "opsteam", "criticality", "confidentiality"]
 
-# Inherited from the subscription by the Modify rules in the policy set, so
-# their absence from code is worth a note rather than a block.
-inherited_tags := ["businessunit", "env", "costcenter"]
+# The owner and the payer, set on the subscription. The Modify rules in the
+# policy set copy them to resources, so their absence from a resource group is
+# worth a note rather than a block.
+subscription_tags := ["businessunit", "costcenter"]
 
 allowed_values := {
 	"criticality": {"mission-critical", "medium", "low"},
@@ -97,10 +98,10 @@ deny contains msg if {
 
 warn contains msg if {
 	rg := managed_resource_groups[_]
-	tag := inherited_tags[_]
+	tag := subscription_tags[_]
 	not has_value(rg, tag)
 	msg := sprintf(
-		"%s: tag '%s' is not set in code. Azure inherits it from the subscription, so set it here only if this group should differ.",
+		"%s: tag '%s' is not set on this resource group. Its resources inherit it from the subscription, the group itself does not.",
 		[rg.address, tag],
 	)
 }

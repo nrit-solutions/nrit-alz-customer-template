@@ -7,7 +7,8 @@
 # What lives here:
 #   - the remote state backend (Azure Storage, Entra ID auth, no account keys)
 #   - the locals every unit reads: tenant, subscription, location,
-#     environment, and the customer values from customer.hcl
+#     environment, the subscription's business unit and cost center, and the
+#     customer values from customer.hcl
 #   - the default provider block: azurerm + azapi + azuread, the set most
 #     units need.
 #     A unit needing a different set (the landing-zones unit uses alz + azapi;
@@ -29,12 +30,12 @@ locals {
   customer_vars = read_terragrunt_config(find_in_parent_folders("customer.hcl", "customer.hcl"), {
     locals = {
       tenant_root_id          = "00000000-0000-0000-0000-000000000000"
-      business_unit           = "platform"
       amba_action_group_email = "alerts@example.com"
     }
   })
   tenant_vars       = read_terragrunt_config(find_in_parent_folders("tenant.hcl"))
-  subscription_vars = read_terragrunt_config(find_in_parent_folders("subscription.hcl"))
+  subscription_file = find_in_parent_folders("subscription.hcl")
+  subscription_vars = read_terragrunt_config(local.subscription_file)
   region_vars       = read_terragrunt_config(find_in_parent_folders("region.hcl"))
   env_vars          = read_terragrunt_config(find_in_parent_folders("env.hcl"))
 
@@ -44,9 +45,18 @@ locals {
   location_short  = local.region_vars.locals.location_short
   environment     = local.env_vars.locals.environment
 
+  # The fallback only runs when a value is missing or empty, to fail with an error that names the file.
+  subscription_tags = {
+    for key in ["business_unit", "cost_center"] : key => try(
+      regex("\\S.*", local.subscription_vars.locals[key]),
+      run_cmd("--terragrunt-quiet", "sh", "-c", "echo \"$1\" >&2; exit 1", "sh", "Set ${key} in the locals of ${local.subscription_file}")
+    )
+  }
+  business_unit = local.subscription_tags.business_unit
+  cost_center   = local.subscription_tags.cost_center
+
   # Changing it after the first apply moves the whole hierarchy: a migration, not an edit.
   tenant_root_id          = local.customer_vars.locals.tenant_root_id
-  business_unit           = local.customer_vars.locals.business_unit
   amba_action_group_email = local.customer_vars.locals.amba_action_group_email
 }
 
@@ -61,8 +71,9 @@ generate "context" {
       context = {
         tenant_id               = ${jsonencode(local.tenant_id)}
         tenant_root_id          = ${jsonencode(local.tenant_root_id)}
-        business_unit           = ${jsonencode(local.business_unit)}
         amba_action_group_email = ${jsonencode(local.amba_action_group_email)}
+        business_unit           = ${jsonencode(local.business_unit)}
+        cost_center             = ${jsonencode(local.cost_center)}
         subscription_id         = ${jsonencode(local.subscription_id)}
         location                = ${jsonencode(local.location)}
         location_short          = ${jsonencode(local.location_short)}
