@@ -34,6 +34,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `_foundation/amba`: the AMBA pattern module (`avm-ptn-monitoring-amba-alz`)
+  moves from 0.4.0 to 0.5.0. None of the inputs the unit sets changes. On an
+  existing repository the first plan moves one resource in state, the AMBA
+  resource group (`azapi_resource.this` to `azapi_resource.this[0]`), and
+  changes nothing in Azure. Take the engine bump to v12.9.4 or later first:
+  older versions skip a plan that only moves addresses. The module now needs
+  `azurerm` 4.60 or later, so refresh the unit's lock file if it holds an
+  older version.
+
 - `projects.yml`: the infracost cost estimate is shown in euros, converted
   from infracost's USD prices. `INFRACOST_CURRENCY=EUR` sits on the hook's own
   run line, because hooks get an allow-listed environment and a repository
