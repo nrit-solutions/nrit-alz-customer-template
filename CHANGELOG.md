@@ -36,8 +36,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Tags are set where they are true. `businessunit` (who owns it) and
   `costcenter` (who pays) come from `business_unit` and `cost_center` in each
-  `subscription.hcl`, through `local.context`. A missing or empty value stops
-  the unit with an error that names the file. `business_unit` in
+  `subscription.hcl`, through `local.context`. Both are required: a unit below a
+  file without one of them fails to plan. `business_unit` in
   `live/customer.hcl` is ignored and can be removed. The three landing zone
   examples set both tags on the subscription, and no longer `env`. The
   `Enforce-Tag-Governance` policy set inherits `env` from the resource group

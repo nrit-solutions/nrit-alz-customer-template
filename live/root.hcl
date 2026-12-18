@@ -34,26 +34,17 @@ locals {
     }
   })
   tenant_vars       = read_terragrunt_config(find_in_parent_folders("tenant.hcl"))
-  subscription_file = find_in_parent_folders("subscription.hcl")
-  subscription_vars = read_terragrunt_config(local.subscription_file)
+  subscription_vars = read_terragrunt_config(find_in_parent_folders("subscription.hcl"))
   region_vars       = read_terragrunt_config(find_in_parent_folders("region.hcl"))
   env_vars          = read_terragrunt_config(find_in_parent_folders("env.hcl"))
 
   tenant_id       = local.tenant_vars.locals.tenant_id
   subscription_id = local.subscription_vars.locals.subscription_id
+  business_unit   = local.subscription_vars.locals.business_unit
+  cost_center     = local.subscription_vars.locals.cost_center
   location        = local.region_vars.locals.location
   location_short  = local.region_vars.locals.location_short
   environment     = local.env_vars.locals.environment
-
-  # The fallback only runs when a value is missing or empty, to fail with an error that names the file.
-  subscription_tags = {
-    for key in ["business_unit", "cost_center"] : key => try(
-      regex("\\S.*", local.subscription_vars.locals[key]),
-      run_cmd("--terragrunt-quiet", "sh", "-c", "echo \"$1\" >&2; exit 1", "sh", "Set ${key} in the locals of ${local.subscription_file}")
-    )
-  }
-  business_unit = local.subscription_tags.business_unit
-  cost_center   = local.subscription_tags.cost_center
 
   # Changing it after the first apply moves the whole hierarchy: a migration, not an edit.
   tenant_root_id          = local.customer_vars.locals.tenant_root_id
