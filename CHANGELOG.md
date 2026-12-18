@@ -34,6 +34,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Tags are set where they are true. `businessunit` (who owns it) and
+  `costcenter` (who pays) come from `business_unit` and `cost_center` in each
+  `subscription.hcl`, through `local.context`. A missing or empty value stops
+  the unit with an error that names the file. `business_unit` in
+  `live/customer.hcl` is ignored and can be removed. The three landing zone
+  examples set both tags on the subscription, and no longer `env`. The
+  `Enforce-Tag-Governance` policy set inherits `env` from the resource group
+  instead of the subscription, and `env` is now a mandatory resource group tag;
+  every effect stays `Audit`. `policy/tags.rego.example` follows the same split.
+  An existing repository has to:
+  - Add `business_unit` and `cost_center` to every `subscription.hcl` under
+    `live/` in the same pull request as the new `root.hcl`. Every unit below a
+    file without them fails to plan.
+  - Replace the fixed `costcenter` value in each unit with
+    `local.context.cost_center`. The first plan then updates both tags in place,
+    on the foundation and on every unit that reads them. The AMBA resource group
+    carries the foundation's two values in every subscription.
+  - Make sure every resource group sets `env` before `rgMandatoryTagsEffect`
+    goes to `Deny`, or before taking the new rules into an active
+    `policy/tags.rego`, which then denies a group without it. If
+    `rgMandatoryTags` is overridden, add `env` there.
+  - Check the current subscription tags before setting `subscription_tags` in an
+    `lz-vending` unit. The module overwrites a tag with the same name and keeps
+    the others. A tag can also exist under another casing, such as
+    `BusinessUnit`.
+  - Remove an `env` tag from a subscription by hand if it is not wanted:
+    dropping it from the code leaves it in Azure. Resources that already
+    inherited `env` from the subscription keep that value, so correct the ones
+    that are wrong.
+
 - `_foundation/amba`: the AMBA pattern module (`avm-ptn-monitoring-amba-alz`)
   moves from 0.4.0 to 0.5.0. None of the inputs the unit sets changes. On an
   existing repository the first plan moves one resource in state, the AMBA

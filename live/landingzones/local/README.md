@@ -14,7 +14,7 @@ hierarchy plus one line; see `live/_foundation/landing-zones/lib/README.md`. Thi
 folder exists so every management group in the architecture has one.
 
 Onboard a subscription here the same way as `corp` (see `../corp/README.md`): a
-subscription folder with a `subscription.hcl`, an `env.hcl` with its
-environment, an `_global/lz-vending/` unit for subscription lifecycle and
-placement (`subscription_management_group_id = "local"`), and a network unit
-per region.
+subscription folder with a `subscription.hcl` (id, business unit, cost center),
+an `env.hcl` with its environment, an `_global/lz-vending/` unit for
+subscription lifecycle and placement (`subscription_management_group_id =
+"local"`), and a network unit per region.

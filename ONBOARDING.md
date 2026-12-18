@@ -6,7 +6,8 @@ has the commands and what to expect.
 
 1. The platform operator has run the bootstrap for this customer; see
    [Run the bootstrap](https://docs.nrit.cloud/setup/quickstart/#1-run-the-bootstrap).
-2. Check the values in `live/customer.hcl` and `live/_foundation/env.hcl`; see
+2. Check the values in `live/customer.hcl`, `live/_foundation/env.hcl` and
+   `live/_foundation/subscription.hcl` (business unit and cost center); see
    [Set the customer values](https://docs.nrit.cloud/setup/quickstart/#2-clone-the-customer-repository-and-set-the-customer-values).
 3. Generate and commit the provider lock files; see
    [Generate the provider lock files](https://docs.nrit.cloud/setup/quickstart/#generate-the-provider-lock-files).

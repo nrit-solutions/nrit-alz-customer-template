@@ -20,8 +20,9 @@ they go to, with every tenant-specific value set to a placeholder you replace.
    names are management group ids, then the subscription folder, then the
    region, then the unit, so the files land where discovery expects them.
 2. Replace every `00000000-0000-0000-0000-000000000000` with the real id the
-   comment above it names, and rename the subscription folder and the
-   `purpose` local to the customer's values.
+   comment above it names, set `business_unit` and `cost_center` in each
+   `subscription.hcl`, and rename the subscription folder and the `purpose`
+   local to the customer's values.
 3. Read every `main.tf` comment that says "replace", "change both together" or
    "literal". Those are the cross-unit couplings by convention.
 4. Open a pull request. Discovery picks up the new units, plans them, and

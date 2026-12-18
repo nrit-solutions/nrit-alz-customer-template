@@ -16,7 +16,7 @@ locals {
   tags = {
     businessunit    = local.context.business_unit
     env             = local.context.environment
-    costcenter      = local.purpose
+    costcenter      = local.context.cost_center
     app             = "${local.purpose}-storage"
     opsteam         = "platform-team"
     criticality     = "medium"

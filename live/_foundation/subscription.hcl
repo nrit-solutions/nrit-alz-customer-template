@@ -10,4 +10,10 @@
 
 locals {
   subscription_id = get_env("AZURE_SUBSCRIPTION_ID", "00000000-0000-0000-0000-000000000000")
+
+  # The business unit that owns this subscription, not the customer name.
+  business_unit = "shared"
+
+  # The cost center that pays for it.
+  cost_center = "platform"
 }

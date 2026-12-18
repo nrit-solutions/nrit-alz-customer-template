@@ -29,7 +29,7 @@ locals {
   tags = {
     businessunit    = local.context.business_unit
     env             = local.context.environment
-    costcenter      = local.purpose
+    costcenter      = local.context.cost_center
     app             = "lz-network-${local.purpose}"
     opsteam         = "platform-team"
     criticality     = "medium"
