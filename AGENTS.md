@@ -70,8 +70,7 @@ the truth.
 ├── mise.toml                    # the pinned toolchain (terraform, terragrunt, linters)
 ├── projects.yml                 # engine discovery config and post-plan gate hooks
 ├── policy/                      # conftest policies (the policy gate)
-│   ├── tags.rego.example        #   a starter policy; drop .example to activate
-│   └── tags_test.rego.example   #   its unit tests; activate both together
+│   └── tags.rego.example        #   a starter policy; drop .example to activate
 ├── .github/workflows/           # thin engine callers, plus the runner checks
 └── live/                        # everything deployable
     ├── root.hcl                 # backend, providers, and the locals contract
@@ -509,9 +508,8 @@ the next PR does.
 
 The policy gate ships with nothing active. `policy/tags.rego.example` is a
 starter, not a running rule: the gate globs `policy/*.rego`, and that name does
-not match, so it reports "no policies found" and passes. To turn it on, read
-what it denies, drop the `.example` suffix from it and from its unit tests in
-`policy/tags_test.rego.example`, and run `conftest verify --policy policy`.
+not match, so it reports "no policies found" and passes. Drop the `.example`
+suffix to turn it on, after reading what it denies.
 
 The AVM modules create many resources as `azapi_resource`, which checkov does
 not check, so on an AVM plan the checkov row often reads "nothing checked". The

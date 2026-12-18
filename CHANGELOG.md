@@ -9,10 +9,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- `policy/tags_test.rego.example`: unit tests for the deny rules in the starter
-  tag policy. Activate it together with `policy/tags.rego.example`, then run
-  `conftest verify --policy policy`. Neither file is active.
-
 - Markdown lint: a pinned `markdownlint-cli2` pre-commit hook, configured in
   `.markdownlint-cli2.jsonc`, so the pre-commit job in `tfpr-pr.yml` runs it
   on every pull request. Line length (MD013) and inline HTML (MD033) are off,
