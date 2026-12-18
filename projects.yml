@@ -29,8 +29,13 @@ extra_env:
 # checkov (see the bootstrap runner-image folder); infracost is a static
 # binary installed per run via the TFPR_EXTRA_TOOLS repo variable (add "infracost"),
 # and it needs the INFRACOST_API_KEY secret for the hosted pricing API (until set,
-# it notes it and skips). To enforce policy/scan: add `deny` rules to the policy and
-# drop `on_failure: warn` from the checkov hook.
+# it notes it and skips). INFRACOST_CURRENCY=EUR sits on the infracost hook's
+# run line, because hooks get an allow-listed environment and a repository
+# variable of that name never reaches them; infracost converts its USD prices at
+# its own rate. For another currency, put any ISO 4217 code infracost supports
+# there, in uppercase: an unknown code falls back to USD with only a log warning.
+# To enforce policy/scan: add `deny` rules to the policy and drop
+# `on_failure: warn` from the checkov hook.
 #
 # Two more conftest rows run Azure/policy-library-avm, report-only, through the
 # engine's avm-policy-gate.sh, the way AVM's own module CI does: the pinned
@@ -56,4 +61,4 @@ steps:
       run: bash "$TFPR_ENGINE_DIR/scripts/checkov-gate.sh"
       on_failure: warn
     - name: Cost estimate (infracost)
-      run: bash "$TFPR_ENGINE_DIR/scripts/infracost-gate.sh"
+      run: INFRACOST_CURRENCY=EUR bash "$TFPR_ENGINE_DIR/scripts/infracost-gate.sh"

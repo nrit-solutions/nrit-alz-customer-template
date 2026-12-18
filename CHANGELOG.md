@@ -34,6 +34,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `projects.yml`: the infracost cost estimate is shown in euros, converted
+  from infracost's USD prices. `INFRACOST_CURRENCY=EUR` sits on the hook's own
+  run line, because hooks get an allow-listed environment and a repository
+  variable of that name never reaches them. For another currency, change `EUR`
+  there to any uppercase ISO 4217 code infracost supports. The engine reads
+  hooks from the default branch, so an existing repository sees euros on the
+  first plan after the change merges.
+
 - `_foundation/landing-zones`: the ALZ library moves from `platform/alz`
   2026.10.0 to 2026.11.0, and `avm-ptn-alz` from 0.23.0 to 0.24.0 in
   `landing-zones` and `amba`. The `alz` provider constraint `~> 0.22` now
