@@ -1,12 +1,9 @@
 # Starter conftest policy for the tfpr policy gate. NOT ACTIVE.
 #
 # The gate globs `policy/*.rego`. This file ends in `.example`, so it does not
-# match and nothing here runs. Activate it together with its unit tests, then run
-# the tests:
+# match and nothing here runs. To activate it:
 #
 #   git mv policy/tags.rego.example policy/tags.rego
-#   git mv policy/tags_test.rego.example policy/tags_test.rego
-#   conftest verify --policy policy
 #
 # Read what it denies first. A `deny` fails the hook and blocks the merge gate,
 # so turning this on against an estate that is not yet tagged will stop pull
@@ -34,8 +31,7 @@
 #   4. An empty string is a present value. `not tags[key]` passes a tag set to
 #      "", so check the value too.
 #
-# Test a change before trusting it: add a case to tags_test.rego, and run the
-# policy against a plan you know should fail:
+# Test a change before trusting it, against a plan you know should fail:
 #
 #   conftest test --policy policy --namespace main <plan.json>
 #
