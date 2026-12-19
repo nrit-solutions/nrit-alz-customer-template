@@ -33,7 +33,8 @@
       "groupName": "Terraform modules",
       "commitMessageTopic": "the Terraform modules",
       "prBodyNotes": [
-        "AVM modules can break on 0.x minors. Read each module's release notes and every unit's plan before applying. A module that needs a newer provider than a unit's lock file fails init: refresh that lock file with `terragrunt run -- providers lock -platform=linux_amd64` in this pull request."
+        "AVM modules can break on 0.x minors. Read each module's release notes and every unit's plan before applying.",
+        "A module that needs a newer provider than a unit's lock file fails init. Refresh that lock file on this branch: run both commands from the repository root, in this order, and commit the changed `.terraform.lock.hcl` to this pull request. A planned provider upgrade gets its own pull request, but this module bump cannot plan without the new lock file. Replace `<unit>` with the unit's folder under `live/`, for example `_foundation/amba`. `-upgrade` moves every provider in the unit to the newest version its constraints allow.\n\n```sh\nterragrunt --working-dir live/<unit> init -backend=false -upgrade\nTG_NO_AUTO_INIT=true terragrunt --working-dir live/<unit> run -- providers lock -platform=darwin_arm64 -platform=linux_amd64\n```"
       ]
     },
     {
