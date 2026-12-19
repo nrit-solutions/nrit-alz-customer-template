@@ -39,7 +39,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `subscription.hcl`, through `local.context`. Both are required: a unit below a
   file without one of them fails to plan. `business_unit` in
   `live/customer.hcl` is ignored and can be removed. The three landing zone
-  examples set both tags on the subscription, and no longer `env`. The
+  examples set both tags on the subscription, and no longer `env`.
+  `_foundation/management-resources` and the hub unit in the three connectivity
+  examples set them on theirs, with one small resource that can be deleted on
+  its own (`azapi_update_resource.subscription_tags`). The
   `Enforce-Tag-Governance` policy set inherits `env` from the resource group
   instead of the subscription, and `env` is now a mandatory resource group tag;
   every effect stays `Audit`. `policy/tags.rego.example` follows the same split.
@@ -55,10 +58,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     goes to `Deny`, or before taking the new rules into an active
     `policy/tags.rego`, which then denies a group without it. If
     `rgMandatoryTags` is overridden, add `env` there.
-  - Check the current subscription tags before setting `subscription_tags` in an
-    `lz-vending` unit. The module overwrites a tag with the same name and keeps
-    the others. A tag can also exist under another casing, such as
-    `BusinessUnit`.
+  - Check the current tags on every subscription first. A tag with the same name
+    is overwritten, and the others stay. If a tag exists under another casing,
+    such as `BusinessUnit`, rename it to lower case first.
+  - Then copy `azapi_update_resource.subscription_tags` into the
+    `management-resources` unit and the connectivity hub unit, and set
+    `subscription_tags` in each `lz-vending` unit. From then on the policy adds
+    both tags to a resource that lacks them when it is created or updated, so
+    set them in code on resources that Terraform manages, also from another
+    repository, or the next plan there wants to remove them.
   - Remove an `env` tag from a subscription by hand if it is not wanted:
     dropping it from the code leaves it in Azure. Resources that already
     inherited `env` from the subscription keep that value, so correct the ones

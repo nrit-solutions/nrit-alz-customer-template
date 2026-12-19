@@ -20,6 +20,20 @@ locals {
   }
 }
 
+# Check the current tags first, in any casing: these two are overwritten, the others stay, and a destroy removes none.
+resource "azapi_update_resource" "subscription_tags" {
+  type        = "Microsoft.Resources/tags@2022-09-01"
+  resource_id = "/subscriptions/${local.context.subscription_id}/providers/Microsoft.Resources/tags/default"
+  body = {
+    properties = {
+      tags = {
+        businessunit = local.context.business_unit
+        costcenter   = local.context.cost_center
+      }
+    }
+  }
+}
+
 module "resource_group" {
   source  = "Azure/avm-res-resources-resourcegroup/azurerm"
   version = "0.5.0"
