@@ -203,6 +203,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `.github/renovate.json`: the note in Renovate's module pull requests now gives
+  the two commands that refresh a unit's lock file. The old command started the
+  backend and left the lock file unchanged.
+
 - `policy/tags.rego.example`: a replaced resource group that misses a mandatory
   tag, or carries a value outside the allowed set, is now denied. The policy
   skipped every resource with a `delete` action, and a replace has one. A plain
