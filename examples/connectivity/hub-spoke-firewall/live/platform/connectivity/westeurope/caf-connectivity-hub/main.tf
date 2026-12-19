@@ -24,6 +24,8 @@ locals {
 resource "azapi_update_resource" "subscription_tags" {
   type        = "Microsoft.Resources/tags@2022-09-01"
   resource_id = "/subscriptions/${local.context.subscription_id}/providers/Microsoft.Resources/tags/default"
+  # With the default, true, the plan does not show a deleted tag.
+  ignore_missing_property = false
   body = {
     properties = {
       tags = {

@@ -42,9 +42,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   examples set both tags on the subscription, and no longer `env`.
   `_foundation/management-resources` and the hub unit in the three connectivity
   examples set them on theirs, with one small resource that can be deleted on
-  its own (`azapi_update_resource.subscription_tags`). The
-  `Enforce-Tag-Governance` policy set inherits `env` from the resource group
-  instead of the subscription, and `env` is now a mandatory resource group tag;
+  its own (`azapi_update_resource.subscription_tags`). It sets
+  `ignore_missing_property = false`, so a tag of these two that someone deletes
+  by hand shows in the plan and the drift check, and the next apply puts it
+  back. Other tags on the subscription do not show. The vending module has no
+  such setting, so a tag deleted on a landing zone subscription does not show.
+  The `Enforce-Tag-Governance` policy set inherits `env` from the resource
+  group instead of the subscription, and `env` is now a mandatory resource group tag;
   every effect stays `Audit`. `policy/tags.rego.example` follows the same split.
   An existing repository has to:
   - Add `business_unit` and `cost_center` to every `subscription.hcl` under
@@ -60,7 +64,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     `rgMandatoryTags` is overridden, add `env` there.
   - Check the current tags on every subscription first. A tag with the same name
     is overwritten, and the others stay. If a tag exists under another casing,
-    such as `BusinessUnit`, rename it to lower case first.
+    such as `BusinessUnit`, rename it to lower case in Azure first. Until then
+    the plan shows the lower case tag as missing.
   - Then copy `azapi_update_resource.subscription_tags` into the
     `management-resources` unit and the connectivity hub unit, and set
     `subscription_tags` in each `lz-vending` unit. From then on the policy adds
