@@ -103,15 +103,36 @@ EOF
 # two-PR bump: the ops and drift callers (reusable workflows) ahead of the PR,
 # unlock and review callers (the dispatch action), because a dispatched run
 # uses the ops caller on main.
+caller_files() {
+  git ls-files -z '.github/workflows/*.yml' '.github/workflows/*.yaml'
+}
+inline_uses="^[[:space:]-]*uses:[[:space:]]*[\"']?[^[:space:]\"']+/tfpr/\\.github"
 engine_refs_of() {
-  git ls-files -z '.github/workflows/*.yml' '.github/workflows/*.yaml' |
-    xargs -0 grep -hoE "uses:[[:space:]]*[^[:space:]]+/tfpr/\\.github/$1/[^@[:space:]]+@[^[:space:]#]+" 2>/dev/null |
+  caller_files |
+    xargs -0 grep -hoE "$inline_uses/$1/[^@[:space:]\"']+@[^[:space:]#\"']+" 2>/dev/null |
     sed 's/.*@//' | sort -u
 }
 workflow_refs=$(engine_refs_of workflows)
 action_refs=$(engine_refs_of actions)
+# A caller the line-based extractor cannot read would drop out of its group
+# unnoticed, so any other mention of an engine path outside a comment fails.
+unread_callers=$(caller_files |
+  xargs -0 grep -nE "/tfpr/\\.github/(workflows|actions)/" /dev/null 2>/dev/null |
+  grep -vE "^[^:]+:[0-9]+:[[:space:]-]*#" |
+  grep -vE "^[^:]+:[0-9]+:${inline_uses#^}/(workflows|actions)/[^@[:space:]\"']+@" |
+  cut -d: -f1-2 | tr '\n' ' ')
 engine_pin_error=""
-if [ "$(printf '%s' "$workflow_refs" | grep -c .)" -gt 1 ]; then
+if [ -n "$unread_callers" ]; then
+  fail "An engine caller in .github/workflows/ uses a form this check cannot read: $unread_callers" \
+    "  Write it on one line as uses: <owner>/tfpr/.github/<workflows|actions>/<name>@<version>."
+fi
+# No callers is valid (for example a docs-only consumer). Once either group
+# is present, both groups must supply a recognizable pin.
+if [ -n "$action_refs" ] && [ -z "$workflow_refs" ]; then
+  engine_pin_error="the ops and drift caller group is missing or has no recognized uses ref"
+elif [ -n "$workflow_refs" ] && [ -z "$action_refs" ]; then
+  engine_pin_error="the PR, unlock and review caller group is missing or has no recognized uses ref"
+elif [ "$(printf '%s' "$workflow_refs" | grep -c .)" -gt 1 ]; then
   engine_pin_error="the ops and drift callers differ"
 elif [ "$(printf '%s' "$action_refs" | grep -c .)" -gt 1 ]; then
   engine_pin_error="the PR, unlock and review callers differ"
@@ -121,7 +142,7 @@ elif [ -n "$workflow_refs" ] && [ -n "$action_refs" ] &&
   engine_pin_error="the PR, unlock and review callers are ahead of the ops and drift callers"
 fi
 if [ -n "$engine_pin_error" ]; then
-  fail "The engine callers in .github/workflows/ pin conflicting releases: $engine_pin_error." \
+  fail "The engine callers in .github/workflows/ are inconsistent: $engine_pin_error." \
     "  ops and drift (reusable workflows): $(printf '%s' "$workflow_refs" | tr '\n' ' ')" \
     "  PR, unlock, review (dispatch action): $(printf '%s' "$action_refs" | tr '\n' ' ')" \
     "  Bump all callers together, or for a two-PR bump move the ops and drift" \

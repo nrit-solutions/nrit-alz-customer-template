@@ -6,6 +6,7 @@ locals {
 
   location                = "westeurope"
   location_short          = "weu"
-  business_unit           = "<short name>"
   amba_action_group_email = "alerts@example.com"
+
+  # Add every other value live/root.hcl reads from this file.
 }

@@ -9,10 +9,9 @@ units**.
 
 - [The files](#the-files)
 - [terragrunt.hcl](#terragrunthcl)
+- [Overriding the provider block](#overriding-the-provider-block)
 - [main.tf](#maintf)
 - [local.context](#localcontext)
-- [inputs](#inputs)
-- [Dependency blocks](#dependency-blocks)
 - [The lock file](#the-lock-file)
 - [Where a unit lives](#where-a-unit-lives)
 
@@ -59,23 +58,69 @@ dependencies {
   its own state. It is the one place a multi-line comment is expected.
 - `expose = true` makes the root locals readable as
   `include.root.locals.<name>`. A provider override uses that.
+- One include per unit.
+- `dependencies` orders units and reads nothing. Its paths are relative to the
+  unit's folder. The rules for it, and for `dependency` and `inputs`, are in
+  [sharing-values.md](sharing-values.md). Units normally take no `inputs`: the
+  context replaces them.
 - A unit never carries `terraform { source = ... }`. The Terraform code is the
   `main.tf` beside it.
-- A unit that needs a different provider set declares its own
-  `generate "provider"` and sets `merge_strategy = "deep"` on the include.
-  Without it, the two same-named generate blocks are a hard error. The worked
-  examples are `_foundation/landing-zones` and `_foundation/amba`. See
-  [config-blocks.md](config-blocks.md#generate).
+- `errors` (retries), `exclude` (skip a unit) and `feature` (runtime flags) are
+  valid blocks the platform does not use. The engine passes no feature flags,
+  so in CI a flag always takes its default. It finds units through
+  `projects.yml`, so check how an excluded unit behaves in a PR before you rely
+  on it. Every block and attribute:
+  [HCL blocks](https://docs.terragrunt.com/reference/hcl/blocks/).
+
+## Overriding the provider block
+
+A unit that needs a different provider set declares its own
+`generate "provider"` and sets `merge_strategy = "deep"` on the include:
+
+```hcl
+include "root" {
+  path           = find_in_parent_folders("root.hcl")
+  expose         = true
+  merge_strategy = "deep"
+}
+
+generate "provider" {
+  path      = "providers.tf"
+  if_exists = "overwrite_terragrunt"
+  contents  = <<-EOF
+    # The whole set: terraform { required_providers { ... } }, then each provider.
+    provider "azapi" {
+      subscription_id            = "${include.root.locals.subscription_id}"
+      tenant_id                  = "${include.root.locals.tenant_id}"
+      skip_provider_registration = true
+    }
+  EOF
+}
+```
+
+- The unit's block replaces the root's, so it carries the full set the unit
+  needs. The worked examples are `_foundation/landing-zones` and
+  `_foundation/amba`.
+- Without the deep merge the run stops with
+  `Detected generate blocks with the same name: [provider]`. The Terragrunt docs
+  suggest a child block wins under any strategy. On Terragrunt 1.0 it does not.
+- Never solve that error by deleting the root's block: every other unit depends
+  on it.
+- `overwrite_terragrunt` overwrites only files Terragrunt wrote, never a
+  hand-written file of the same name.
+- A provider block that needs the unit's own folder, such as a vendored `lib/`,
+  gets it from `get_terragrunt_dir()`.
 
 ## main.tf
 
 Plain Terraform that reads like any other root module. Order its content:
 
-1. `locals`: the purpose, the name parts, the house tag block.
-2. `data` sources, for values looked up by known name.
-3. `ephemeral` blocks, for secrets read from Key Vault.
-4. `module` calls to Azure Verified Modules.
-5. Plain `resource` blocks, only where no AVM module fits.
+1. `locals`: the purpose, the name parts, the repository's tag block.
+2. An aliased `provider`, only for a second subscription.
+3. `data` sources, for values looked up by known name.
+4. `ephemeral` blocks, for secrets read from Key Vault.
+5. `module` calls to Azure Verified Modules.
+6. Plain `resource` blocks, only where no AVM module fits.
 
 Style rules for all of it are in [terraform-style.md](terraform-style.md).
 [../templates/unit-main.tf](../templates/unit-main.tf) is the starting point.
@@ -83,72 +128,29 @@ Style rules for all of it are in [terraform-style.md](terraform-style.md).
 ## local.context
 
 `root.hcl` writes `context.tf` into the unit, so `main.tf` reads the hierarchy
-as plain Terraform:
+as plain Terraform. Read the `context` block in the repository's `live/root.hcl`
+first, and use only the names it lists. These are the usual ones:
 
 | Key | Comes from |
 | --- | --- |
 | `tenant_id` | `tenant.hcl` |
-| `tenant_root_id` | `customer.hcl`, else an all-zero placeholder |
-| `business_unit` | `customer.hcl`, else `platform` |
-| `amba_action_group_email` | `customer.hcl`, else a placeholder |
+| `tenant_root_id` | `customer.hcl`, else an all-zero placeholder. `tenant.hcl` in a repository without that layer |
+| `amba_action_group_email` | `customer.hcl`, else a placeholder. Not in every repository |
 | `subscription_id` | the nearest `subscription.hcl` |
 | `location`, `location_short` | the nearest `region.hcl` |
 | `environment` | the nearest `env.hcl` |
 
-It is the only supported way to read these values in `main.tf`. A value that
-is not on an ancestor path, such as the connectivity subscription id seen from
-a landing zone, is not in the context. Keep it as a literal local with a
-comment naming its owner.
-
-## inputs
-
-Units normally take no `inputs`. The context replaces them. `inputs` appear
-only to hand a `dependency` output to a declared variable:
-
-```hcl
-inputs = {
-  apim_gateway_url = dependency.apim.outputs.gateway_url
-}
-```
-
-Terragrunt passes each key as `TF_VAR_<key>`, so the consumer needs a matching
-`variable` in `variables.tf`. An input with no matching variable is silently
-ignored. `terragrunt hcl validate --inputs` catches that.
-
-## Dependency blocks
-
-Two blocks with similar names and different jobs:
-
-| Block | Does | Costs |
-| --- | --- | --- |
-| `dependencies { paths = [...] }` | Orders apply. Reads nothing | Nothing |
-| `dependency "<name>" { config_path = ... }` | Reads the producer's outputs | An output on the producer, a variable on the consumer, the value in the consumer's state |
-
-Use `dependencies` for every unit that must exist first. Use `dependency` only
-for a computed value with no stable name, after the lighter options in
-[sharing-values.md](sharing-values.md) have failed. Every `dependency` with
-`mock_outputs` also sets:
-
-```hcl
-mock_outputs_allowed_terraform_commands = ["validate", "plan"]
-```
-
-Without it, a mock value can reach an apply.
-
-`projects.yml` sets `include_dependents: true`, so the engine re-plans the
-dependents of a changed unit in the same PR, and `tfpr apply` runs them in
-dependency order. A failed unit skips its dependents.
+It is the only supported way to read these values in `main.tf`. An id that is
+not on an ancestor path is not in the context. See
+[Cross-scope ids](sharing-values.md#cross-scope-ids).
 
 ## The lock file
 
 Each unit commits `.terraform.lock.hcl`, and it decides which provider
-versions plan and apply use. Generate it with hashes for your machine and for
-the runner:
-
-```sh
-terragrunt --working-dir live/<unit> init -backend=false
-TG_NO_AUTO_INIT=true terragrunt --working-dir live/<unit> run -- providers lock -platform=darwin_arm64 -platform=linux_amd64
-```
+versions plan and apply use. It needs the hashes for your machine and for the
+runner, so `init` alone is not enough. The `providers lock` command that writes
+them, right after the offline `init`, is in step 5 of
+[Workflow: add a unit](../SKILL.md#workflow-add-a-unit).
 
 The rules for moving a provider version are in `AGENTS.md`, under **Version
 pins**, and in

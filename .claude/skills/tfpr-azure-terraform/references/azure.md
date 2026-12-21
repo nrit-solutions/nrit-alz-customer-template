@@ -17,14 +17,16 @@ and the few places where the obvious Terraform resource is the wrong one.
 ## State backend
 
 - One storage account in the management subscription holds every unit's
-  state, one blob per unit, keyed by the unit's path. The bootstrap creates it
+  state, one blob per unit. The key is
+  `${path_relative_to_include()}/terraform.tfstate`. The bootstrap creates it
   before the first plan. Terragrunt's own backend creation for azurerm is
   experimental and is not used.
 - Access is by Entra ID: `use_azuread_auth = true`, and shared key access is
   disabled on the account. An identity needs a Storage Blob Data role on the
   container, and Owner or Contributor on the account is not enough.
 - The backend subscription is read from `AZURE_SUBSCRIPTION_ID`, separately
-  from the unit's deploy subscription in `subscription.hcl`.
+  from the unit's deploy subscription in `subscription.hcl`, because a unit may
+  deploy elsewhere.
 - You never run `init` against the real backend from a shell. Offline work
   uses `init -backend=false`. See [hierarchy.md](hierarchy.md#validating-offline).
 
@@ -41,16 +43,19 @@ explicit instruction.
 
 `root.hcl` generates the default set into every unit:
 
-| Provider | Constraint | Pinned to |
-| --- | --- | --- |
-| `hashicorp/azurerm` | `~> 4.0` | The unit's subscription and tenant |
-| `Azure/azapi` | `~> 2.4` | The unit's subscription and tenant |
-| `hashicorp/azuread` | `~> 3.10` | The tenant only |
+| Provider | Scoped to |
+| --- | --- |
+| `hashicorp/azurerm` | The unit's subscription and tenant |
+| `Azure/azapi` | The unit's subscription and tenant |
+| `hashicorp/azuread` | The tenant only |
 
-The `~>` constraint sets the range. The committed `.terraform.lock.hcl` picks
-the version. A unit declares no `required_providers` and no `provider` block of
-its own, unless it overrides the whole set as described in
-[unit-anatomy.md](unit-anatomy.md#terragrunthcl).
+The `~>` constraint in the repository's `live/root.hcl` sets the range. The
+committed `.terraform.lock.hcl` picks the version. A unit declares no
+`required_providers` and no default `provider` block of its own, unless it
+overrides the whole set as described in
+[unit-anatomy.md](unit-anatomy.md#overriding-the-provider-block). A unit that also works in a
+second subscription adds a `provider` block with an `alias`, as in
+[terraform-style.md](terraform-style.md#versions-and-providers).
 
 ## Provider registration
 
@@ -59,14 +64,31 @@ Neither generated provider registers resource providers. `azurerm` sets
 `skip_provider_registration = true`. The plan identity is not meant to
 register namespaces on every run.
 
-So a subscription must have its namespaces registered before a unit deploys
-into it. For a landing zone, the `lz-vending` unit registers them through the
-sub-vending module, and the list grows with the workloads. For the management
-subscription, the bootstrap does it. Any other subscription, platform ones
-included, needs its namespaces registered before the first unit deploys into
-it. A plan that fails with
-`MissingSubscriptionRegistration` means a namespace is missing from that list,
-not that the provider block should change.
+So a unit or the sub-vending module registers what it needs. For a landing
+zone, the `lz-vending` unit registers namespaces through the sub-vending
+module, and the list grows with the workloads. Elsewhere, or when one unit
+alone needs a namespace, that unit registers it and makes the resources that
+need it wait:
+
+```hcl
+resource "azurerm_resource_provider_registration" "app" {
+  name = "Microsoft.App"
+}
+
+module "network" {
+  # ...
+  depends_on = [azurerm_resource_provider_registration.app]
+}
+```
+
+Register a namespace in one place only. The resource fails on a namespace that
+is already registered, so check the state first, and leave it out or adopt it
+with an `import` block. Destroying the resource unregisters the namespace for
+the whole subscription, so a namespace that several units share belongs in
+`lz-vending`. For the management subscription, the bootstrap registers
+the namespaces it needs. A run that fails with
+`MissingSubscriptionRegistration` means a namespace is not registered yet, not
+that the provider block should change.
 
 ## Azure Verified Modules
 
@@ -78,10 +100,9 @@ not that the provider block should change.
 - `Azure/naming/azurerm` is the one non-AVM registry module allowed, for
   generated names with a length limit. It takes an exact `version` too, and has
   no `enable_telemetry`.
-- Where no AVM module fits, a plain resource is fine.
-- Read the module's inputs on the registry page for the pinned version, not
-  the latest one. Module examples on GitHub are a good starting point and are
-  tested by the module's own CI.
+- Finding a module, picking its version, reading its inputs, and what to do
+  when none exists: [modules.md](modules.md). Moving a pin:
+  [upgrades.md](upgrades.md).
 - Many AVM modules declare `azapi_resource` rather than an `azurerm_*` type.
   A conftest rule keyed only on the azurerm type matches nothing and reports a
   clean gate. See [Gates](https://docs.nrit.cloud/operations/gates/).
@@ -95,7 +116,7 @@ with 403. azapi reads with a plain GET:
 
 ```hcl
 resource "azapi_resource" "orders_to_queue" {
-  type      = "Microsoft.EventGrid/systemTopics/eventSubscriptions@2022-06-15"
+  type      = "Microsoft.EventGrid/systemTopics/eventSubscriptions@<api-version>"
   name      = "evgs-orders-${local.context.environment}-${local.context.location_short}"
   parent_id = local.system_topic_id
 
@@ -139,21 +160,22 @@ and the consumer then share a naming rule, so comment it on both sides.
 
 ## Names and tags
 
-The naming rule, the length exceptions and the house tag block are in
+The naming rule, the length exceptions and how to find the tags are in
 `AGENTS.md`, under **Naming** and **Tags**. In short:
 
 - Platform units: `<abbreviation>-<purpose>-<region>`, for example
   `log-management-weu`, `id-management-ama-weu`, `afw-hub-weu`.
 - Landing zone units: `<abbreviation>-<purpose>-<environment>-<region>`, for
-  example `vnet-corp-prod-weu`, `kv-app-prod-weu`.
+  example `vnet-corp-prod-weu`, `kv-app-prod-weu-<suffix>`.
 - Abbreviations come from the CAF
   [abbreviation list](https://learn.microsoft.com/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations).
 - Storage accounts take no hyphens and cap at 24 characters:
   `st<purpose><env><loc><instance>`, often generated with `Azure/naming/azurerm`.
+- Vault names are unique across Azure and cap at 24 characters. Add a short
+  suffix, or use the `name_unique` output of `Azure/naming/azurerm`. Another
+  unit can derive a name with a fixed suffix, but not a generated one.
 - Never rename an existing resource to match a newer convention. Azure names
   cannot change, so a rename is a destroy and a create.
-- Set tags explicitly on a virtual network as well as its resource group, or
-  the inherit-tag policy makes it drift on every plan.
 
 ## References
 

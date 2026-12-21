@@ -15,14 +15,13 @@ house rules in `AGENTS.md` sit on top of this page and win where they differ.
 - [Outputs](#outputs)
 - [for_each and count](#for_each-and-count)
 - [Versions and providers](#versions-and-providers)
-- [Secrets: ephemeral values and write-only arguments](#secrets-ephemeral-values-and-write-only-arguments)
 - [Comments](#comments)
 - [Validation tools](#validation-tools)
 
 ## Files inside a unit
 
-Everything lives in `main.tf`, in this order: `locals`, `data`, `ephemeral`,
-`module`, `resource`. One file per unit keeps a reviewer on one page, and the
+Everything lives in `main.tf`, in this order: `locals`, an aliased
+`provider` if the unit needs one, `data`, `ephemeral`, `module`, `resource`. One file per unit keeps a reviewer on one page, and the
 generated `context.tf`, `providers.tf` and `backend.tf` cover what other
 layouts split into `versions.tf` or `providers.tf`.
 
@@ -69,11 +68,11 @@ module "key_vault" {
   source  = "Azure/avm-res-keyvault-vault/azurerm"
   version = "<exact version>"
 
-  name                = "kv-app-${local.context.environment}-${local.context.location_short}"
-  location            = local.context.location
-  resource_group_name = module.resource_group.name
-  tenant_id           = local.context.tenant_id
-  sku_name            = "standard"
+  name      = "kv-app-${local.context.environment}-${local.context.location_short}-<suffix>"
+  location  = local.context.location
+  parent_id = module.resource_group.resource_id
+  tenant_id = local.context.tenant_id
+  sku_name  = "standard"
 
   public_network_access_enabled = false
   purge_protection_enabled      = true
@@ -82,6 +81,9 @@ module "key_vault" {
   tags             = local.tags
 }
 ```
+
+The example shows the order, not a contract. Inputs change between releases,
+so take them from the registry page of the version you pin.
 
 ## Naming
 
@@ -109,14 +111,14 @@ locals {
   name_suffix = "app-${local.context.environment}-${local.context.location_short}"
 }
 
-# rg-app-prod-weu, vnet-app-prod-weu, kv-app-prod-weu
+# rg-app-prod-weu, vnet-app-prod-weu, kv-app-prod-weu-<suffix>
 ```
 
 ## Locals
 
 - Compute a value once and give it a name when it is used twice, or when the
   expression needs a name to be readable.
-- Keep the house tag block in `locals.tags` and pass it to every module.
+- Keep the repository's tag block in `locals.tags` and pass it to every module.
 - Prefer a flat map of named values over one deeply nested object.
 - A local that couples to another unit's naming carries a one-line comment
   naming that unit.
@@ -130,8 +132,6 @@ A unit declares variables only to receive `dependency` outputs. When it does:
 - Always set `description`, saying what the value is and where it comes from.
 - Add a `validation` block when a wrong value would deploy rather than fail,
   and make the `error_message` name the fix.
-- Set `sensitive = true` on anything secret. It hides the value from plan
-  output. It does not keep it out of state.
 - Leave `default` off, so a missing input fails at plan instead of deploying a
   guess.
 - `nullable = false` when null would mean nothing sensible.
@@ -157,8 +157,8 @@ A unit declares outputs only when another unit reads them through a
 - Always set `description`.
 - Output ids and names, not whole resource objects. A whole object couples the
   consumer to every attribute and puts all of it in the consumer's state.
-- `sensitive = true` where it applies, but a secret should not be an output at
-  all. Use Key Vault, as in [sharing-values.md](sharing-values.md).
+- Never output a secret. See
+  [sharing-values.md](sharing-values.md#4-secrets-key-vault-read-ephemerally).
 
 ```hcl
 output "gateway_url" {
@@ -181,15 +181,45 @@ locals {
   }
 }
 
-resource "azurerm_subnet" "this" {
+module "network_security_group" {
+  source   = "Azure/avm-res-network-networksecuritygroup/azurerm"
+  version  = "<exact version>"
   for_each = local.subnets
 
-  name                 = "snet-app-${each.key}-${local.context.environment}-${local.context.location_short}"
-  resource_group_name  = module.resource_group.name
-  virtual_network_name = module.vnet.name
-  address_prefixes     = each.value.address_prefixes
+  name      = "nsg-app-${each.key}-${local.context.environment}-${local.context.location_short}"
+  location  = local.context.location
+  parent_id = module.resource_group.resource_id
+
+  enable_telemetry = false
+  tags             = local.tags
+}
+
+module "virtual_network" {
+  source  = "Azure/avm-res-network-virtualnetwork/azurerm"
+  version = "<exact version>"
+
+  name          = "vnet-app-${local.context.environment}-${local.context.location_short}"
+  location      = local.context.location
+  parent_id     = module.resource_group.resource_id
+  address_space = ["10.20.1.0/24"]
+
+  subnets = {
+    for key, subnet in local.subnets : key => {
+      name                   = "snet-app-${key}-${local.context.environment}-${local.context.location_short}"
+      address_prefixes       = subnet.address_prefixes
+      network_security_group = { id = module.network_security_group[key].resource_id }
+    }
+  }
+
+  enable_telemetry = false
+  tags             = local.tags
 }
 ```
+
+Landing zone policy denies a subnet that has no network security group at the
+moment it is created. Set the group inside the subnet, as above. A plain
+`azurerm_subnet` with a separate association resource is denied, because the
+association comes second.
 
 With `count` over a list, removing the first item shifts every later index, and
 the plan destroys and recreates resources that did not change. Keep `count`
@@ -216,72 +246,41 @@ before reaching for `for_each` on the module itself.
   source, no local path. tflint fails anything else.
 - **Providers:** the `~>` constraints live in the `generate "provider"` block
   of `root.hcl` or of an overriding unit. The committed `.terraform.lock.hcl`
-  is the real pin. Move one pin per PR.
+  is the real pin.
+- **One pin per PR,** so the plan stays readable. Two exceptions: a grouped
+  Renovate pull request may move several module versions together, and a module
+  bump carries the lock file changes its new version needs.
 - **Terraform and Terragrunt:** pinned in `mise.toml`, with floors in
   `root.hcl`. A unit sets neither.
-- **No provider configuration in a unit.** No `provider` block, no
-  `required_providers`, no `terraform { backend }`. The root generates them.
-  A unit with a genuinely different provider set overrides the whole
-  `generate "provider"` block with a deep-merged include, as the foundation's
-  `landing-zones` and `amba` units do.
+- **No default provider configuration in a unit.** No default `provider` block,
+  no `required_providers`, no `terraform { backend }`. The root generates them.
+  A unit with a genuinely different provider set
+  [overrides the whole block](unit-anatomy.md#overriding-the-provider-block).
+- **A second subscription** takes a `provider` block with an `alias` in
+  `main.tf`. A resource that uses it sets `provider = azurerm.<alias>`, a module
+  sets `providers = { azurerm = azurerm.<alias> }`. A module built on `azapi`
+  needs an `azapi` alias. Both switch registration off:
 
-## Secrets: ephemeral values and write-only arguments
+  ```hcl
+  provider "azurerm" {
+    alias                           = "management"
+    subscription_id                 = local.management_subscription_id
+    tenant_id                       = local.context.tenant_id
+    resource_provider_registrations = "none"
+    features {}
+  }
 
-A secret must not reach the plan or the state. Three Terraform features make
-that possible:
+  provider "azapi" {
+    alias                      = "management"
+    subscription_id            = local.management_subscription_id
+    tenant_id                  = local.context.tenant_id
+    skip_provider_registration = true
+  }
+  ```
 
-- An **`ephemeral` block** (Terraform 1.10 or later) reads or generates a value
-  that exists only during the run. It is never written to plan or state.
-- A **write-only argument** (Terraform 1.11 or later), named `*_wo`, accepts an
-  ephemeral value and sends it to Azure without storing it. Its partner
-  `*_wo_version` is a plain number you bump to send a new value.
-- An ephemeral value can only flow into another ephemeral context, a
-  write-only argument, or a provider block. Terraform refuses to put it in an
-  ordinary argument.
-
-Reading a secret from Key Vault:
-
-```hcl
-ephemeral "azurerm_key_vault_secret" "sql_admin" {
-  name         = "sql-admin-password"
-  key_vault_id = data.azurerm_key_vault.workload.id
-}
-
-resource "azurerm_mssql_server" "this" {
-  # ...
-  administrator_login_password_wo         = ephemeral.azurerm_key_vault_secret.sql_admin.value
-  administrator_login_password_wo_version = 1
-}
-```
-
-Generating a secret and storing it in Key Vault without it touching state:
-
-```hcl
-ephemeral "random_password" "sql_admin" {
-  length  = 32
-  special = true
-}
-
-resource "azurerm_key_vault_secret" "sql_admin" {
-  name             = "sql-admin-password"
-  key_vault_id     = module.key_vault.resource_id
-  value_wo         = ephemeral.random_password.sql_admin.result
-  value_wo_version = 1
-}
-```
-
-`random` is not in the default provider set. Terraform installs
-`hashicorp/random` on init, so regenerate the lock file after adding it.
-
-Check the provider docs for the pinned version before relying on a `*_wo`
-argument: not every resource has one yet. Where none exists, prefer a
-service-side Key Vault reference over a plain data source.
-
-Things that look safe and are not:
-
-- `sensitive = true` hides a value in output but stores it in state.
-- `data "azurerm_key_vault_secret"` stores the secret value in state.
-- A plain `random_password` resource stores its result in state.
+- **Namespaces.** The generated provider blocks register nothing. A unit or the
+  sub-vending module registers what it needs. See
+  [azure.md](azure.md#provider-registration).
 
 ## Comments
 
@@ -290,7 +289,7 @@ A comment says why, when the code cannot. One line where you can.
 - The `terragrunt.hcl` header is the one expected multi-line comment: what the
   unit owns, its providers, why it has its own state.
 - Comment every naming coupling with another unit, on both sides.
-- Comment every literal id from outside the unit's ancestor path with its
+- Comment every [cross-scope id](sharing-values.md#cross-scope-ids) with its
   owner.
 - Do not narrate the code. `# create the resource group` above
   `module "resource_group"` adds nothing.
@@ -309,11 +308,8 @@ the same set, so a skipped local hook fails in CI and stops the plan.
 | `terragrunt validate`, offline | Types, references, required arguments | Locally, with `init -backend=false` first |
 | conftest, checkov, infracost | Policy, security and cost against the real plan, where modules have expanded | Every plan, as `post_plan` hooks |
 
-```sh
-pre-commit run --all-files
-terragrunt --working-dir live/<unit> init -backend=false
-TG_NO_AUTO_INIT=true terragrunt --working-dir live/<unit> validate
-```
+The commands, in order, are in step 5 of
+[Workflow: add a unit](../SKILL.md#workflow-add-a-unit).
 
 The plan-time gates are described on
 [Gates](https://docs.nrit.cloud/operations/gates/), and the hook model on

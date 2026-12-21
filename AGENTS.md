@@ -75,13 +75,12 @@ the truth.
 └── live/                        # everything deployable
     ├── root.hcl                 # backend, providers, and the locals contract
     ├── tenant.hcl               # tenant id
-    ├── customer.hcl             # root management group id, region, business unit, AMBA inbox (stamped repositories)
+    ├── customer.hcl             # root management group id, region, AMBA inbox (stamped repositories)
     ├── _foundation/             # tenant-wide governance, applied first
     │   ├── management-resources/#   Log Analytics, DCRs, AMA identity
     │   ├── landing-zones/       #   MG hierarchy, base policy, subscription placement
     │   │   └── lib/             #   vendored ALZ policy library
     │   └── amba/                #   Azure Monitor Baseline Alerts
-    │       └── lib/             #   vendored AMBA library, patched (where present)
     ├── platform/                # connectivity, identity, management, security
     ├── landingzones/            # corp, online, local
     ├── sandbox/                 # Sandbox MG
@@ -121,20 +120,21 @@ nothing to gate, and it can merge green having deployed nothing.
 
 `local.context` is the only supported way to read hierarchy values in `main.tf`:
 `tenant_id`, `tenant_root_id`, `subscription_id`, `location`, `location_short`,
-`environment`, `business_unit`, `amba_action_group_email`. Without
-`live/customer.hcl` (the unstamped template) the customer values are
-placeholders, and the landing-zones precondition rejects the all-zero
-`tenant_root_id`.
+`environment`, `amba_action_group_email`, and any other name in the `context`
+block of `live/root.hcl`. Without `live/customer.hcl` (the unstamped template)
+the customer values are placeholders, and the landing-zones precondition rejects
+the all-zero `tenant_root_id`.
 
 **The hierarchy files.** `tenant.hcl` sits at `live/`, and `subscription.hcl`,
 `env.hcl` and `region.hcl` sit at the level they describe. `env.hcl` holds
 `environment` and sits in `_foundation/`, in each platform subscription folder,
 and in each landing zone folder. A landing zone that hosts more than one
 environment in one subscription adds a folder per environment, each with its
-own `env.hcl`. `region.hcl` holds only `location` and `location_short`. A repository the bootstrap
-created also has `live/customer.hcl`: the bootstrap writes it once with the
-root management group, the foundation region, the business unit and the AMBA
-inbox, and the repository owns it after that. Edit it there, never in
+own `env.hcl`. `region.hcl` holds only `location` and `location_short`.
+`subscription.hcl` holds `subscription_id` and any other value `root.hcl` reads
+from it. A repository the bootstrap created also has `live/customer.hcl`: the
+bootstrap writes it once with the root management group, the foundation region
+and the AMBA inbox, and the repository owns it after that. Edit it there, never in
 `root.hcl`; `tenant_root_id` in it is a migration, not an edit, once applied. `find_in_parent_folders` only walks
 ancestors, so every unit must have all four above it. A region-agnostic unit
 still needs a `region.hcl`, which is why `_global/` folders carry one.
@@ -196,9 +196,10 @@ policy propagation.
 
 ## Authoring rules for units
 
-**Shape.** A unit is `terragrunt.hcl` plus `main.tf`, and nothing else, unless a
-Terragrunt `dependency` forces an `outputs.tf` on the producer and a
-`variables.tf` on the consumer. Do not add `variables.tf`, `outputs.tf`,
+**Shape.** A unit is `terragrunt.hcl` plus `main.tf`, with the committed
+`.terraform.lock.hcl` next to them, and nothing else, unless a Terragrunt
+`dependency` forces an `outputs.tf` on the producer and a `variables.tf` on the
+consumer. Do not add `variables.tf`, `outputs.tf`,
 `versions.tf`, `providers.tf`, or `backend.tf` speculatively. The last two are
 generated and gitignored.
 
@@ -216,12 +217,10 @@ same-named generate blocks are a hard error and nothing is generated.
 explicit exact `version`. No `~>` on a module version, no git sources, no local
 module directories. Set `enable_telemetry = false`. There is no private module
 source: every unit sources a public module directly, and the only custom content
-is a vendored policy library: `live/_foundation/landing-zones/lib/`, and in
-repositories that carry it `live/_foundation/amba/lib/` (the AMBA library
-with a patch, until an upstream release fixes it). A unit may carry a `lib/`
-folder only when it vendors such a library, loaded through a `custom_url`
-library reference, with a `README.md` saying where it came from, what changed
-and how to go back to the upstream ref. No scripts in it.
+is the vendored policy library in `live/_foundation/landing-zones/lib/`. A unit
+may carry a `lib/` folder only when it vendors such a library, loaded through a
+`custom_url` library reference, with a `README.md` saying where it came from,
+what changed and how to go back to the upstream ref. No scripts in it.
 
 `Azure/naming/azurerm` is the one registry module here that is not an Azure
 Verified Module. It is allowed, under Naming below, for a generated name. The
@@ -281,8 +280,10 @@ Two length exceptions to know, and they are not the same exception. Storage
 accounts take no hyphens and cap at 24 characters, so they compress to
 `st<purpose><env><loc><instance>`. Key vaults cap at 24 characters too but do
 allow hyphens, so they keep the normal component order,
-`kv-<purpose>-<env>-<loc>[-<instance>]`; only the length needs watching, plus
-starting with a letter and no consecutive hyphens. Resource types with a tight
+`kv-<purpose>-<env>-<loc>-<suffix>`. Vault names are unique across all of Azure,
+not only in your tenant, so a plain name can already be taken: add a short
+suffix, or use the `name_unique` output of `Azure/naming/azurerm`. Watch the
+length, start with a letter, and use no consecutive hyphens. Resource types with a tight
 limit need checking against
 [the naming rules](https://learn.microsoft.com/azure/azure-resource-manager/management/resource-name-rules)
 before you commit to a long purpose. Everything the foundation creates today
@@ -292,7 +293,7 @@ sits at roughly half its limit.
 it. A landing zone subscription reads `<archetype>-<purpose>-<environment>`, for
 example `corp-demo-dev`: the archetype is the management group it sits under, the
 purpose is what the subscription is for, and the environment uses the same
-vocabulary as the `env` tag (`prod`, `staging`, `dev`). Platform subscriptions
+vocabulary as `env.hcl` (`prod`, `staging`, `dev`). Platform subscriptions
 stay singular, `connectivity`, `management`, `identity`, `security`, for the same
 reason platform resources carry no environment: there is only ever one of each.
 
@@ -309,29 +310,28 @@ Reference:
 and
 [resource abbreviations](https://learn.microsoft.com/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations).
 
-**Tags.** Two different things, and they are easy to confuse.
+**Tags.** The tag set belongs to the owner of this repository. To find it, read
+in this order:
 
-What policy requires. The `Enforce-Tag-Gov` assignment (the vendored
-`Enforce-Tag-Governance` set) does three things, all shipping as `Audit`:
+1. The `generate "context"` block in `live/root.hcl`, for the tag values the
+   tree supplies.
+2. The tag policy, if there is one, under `live/_foundation/landing-zones/` or
+   in `policy/*.rego`, for required tags, allowed values and inherited tags.
+3. The tags of a unit in the same subscription, or of the nearest one if there
+   is none. Pick a unit that tags its own resource group, not `amba`. Copy its
+   tag block, change the values that describe that unit or its subscription,
+   and add any tag the policy requires.
 
-| Rule | Tags |
-| --- | --- |
-| Mandatory, on resource groups only | `app`, `opsteam`, `criticality`, `confidentiality` |
-| Value must be in the allowed list | `criticality` (`mission-critical`, `medium`, `low`), `confidentiality` (`public`, `private`, `confidential`, `restricted`), `env` (`prod`, `staging`, `dev`) |
-| Inherited onto resources when missing | `app`, `opsteam`, `criticality`, `confidentiality` from the resource group; `businessunit`, `env`, `costcenter` from the subscription |
+The customer template ships with a
+[recommended set](https://docs.nrit.cloud/anatomy/policy-library/), which the
+owner of the repository can change or remove.
 
-What the code does on top. The foundation and platform units set a house tag
-block: `businessunit`, `env`, `costcenter`, `app`, `opsteam`, `criticality`,
-`confidentiality`, `managed-by`. Only the first seven are read by policy.
-`managed-by` is convention alone. Copy the block when you add a unit, and keep
-the values inside the allowed lists above.
+When an inherit policy is active, tag a virtual network as well as its resource
+group, or it drifts on every plan.
 
-Set tags explicitly on a virtual network as well as on its resource group. The
-inherit rules above copy them down at run time, so a VNet with no tags in code
-drifts on every plan.
-
-The AMBA resource group is the documented exception: AMBA remediation restamps
-it, so Terraform leaves its tags unmanaged.
+Keep the AMBA resource group tags equal to the `amba_alz_resource_group_tags`
+policy default value, or Terraform and AMBA remediation overwrite each other on
+every cycle. `_foundation/amba/main.tf` feeds both from one local.
 
 **Sharing values between units.** Take the first option that fits, in this order:
 
@@ -380,7 +380,7 @@ Safe to run locally:
 ```sh
 mise install                                            # the pinned toolchain
 pre-commit install                                      # wire up the hooks, once
-pre-commit run --all-files                              # everything the lint job runs
+pre-commit run --all-files                              # everything the lint job runs; git add new files first, it skips untracked ones
 terragrunt hcl fmt                                      # format HCL
 terraform fmt -recursive live/                          # format Terraform
 cd live && terragrunt find --json --dependencies --dag  # what discovery sees
@@ -438,8 +438,8 @@ TG_NO_AUTO_INIT=true terragrunt --working-dir live/<unit> run -- providers lock 
 ```
 
 To move a provider version, run the `init` with `-upgrade`, then the same
-`providers lock` command, and commit the diff as its own PR. Never delete a
-lock file to make an error go away.
+`providers lock` command, and commit the diff as its own PR, unless a module
+bump in the same PR needs it. Never delete a lock file to make an error go away.
 
 A repository stamped from the template starts with none, on purpose: a lock file
 records the versions resolved when it was written, so shipping pre-generated ones
@@ -456,11 +456,13 @@ state. The release notes say which kind a release is. The `uses:` ref is the
 whole pin: each job installs the engine runtime (the `tfpr` binary and the gate
 scripts) from the release that ref names.
 
-Move one pin per PR so the plan diff stays readable. After bumping the
+Move one pin per PR so the plan diff stays readable. Two exceptions: a grouped
+Renovate pull request may move several module versions together, and a module
+bump carries the lock file changes its new version needs. After bumping the
 `platform/alz` ref, re-sync
 `lib/architecture_definitions/*.alz_architecture_definition.json` against the
-stock architecture at the new version and keep the custom tag archetype on the
-intermediate root. Nothing automates that. See
+stock architecture at the new version and keep the repository's own archetypes
+on the intermediate root. Nothing automates that. See
 `live/_foundation/landing-zones/lib/README.md`.
 
 [Versions](https://docs.nrit.cloud/reference/versions/) is the
@@ -553,7 +555,7 @@ both shapes and test a new rule against a plan you know should fail it.
 ## Definition of done
 
 - [ ] `pre-commit run --all-files` clean (formatting, tflint, checkov, invariants)
-- [ ] `init -backend=false` then the offline `validate` pass for every changed unit
+- [ ] `init -backend=false` then the offline `validate` pass for every changed unit without a `dependency` block
 - [ ] A new unit ships its `.terraform.lock.hcl` with the runner platform's hashes, generated by the two commands under Version pins
 - [ ] Only `terragrunt.hcl`, `main.tf`, and `.terraform.lock.hcl` added, unless a `dependency` required more or the unit vendors a library under `lib/`
 - [ ] Every module version is exact, and `enable_telemetry = false`
