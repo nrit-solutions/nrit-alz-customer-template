@@ -34,6 +34,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- tfpr v12.10.0 to v12.11.0 in all five callers. The policy gate now warns
+  when policy files exist but conftest evaluates no rule, for example a wrong
+  namespace or no `deny` or `warn` rules, instead of passing quietly. With no
+  policy files it still skips. The Infracost comment
+  shows how much of the plan was priced. Installing the engine retries a
+  refused or hanging connection instead of failing the run. No caller change
+  besides the pin.
 - Tags are set where they are true. `businessunit` (who owns it) and
   `costcenter` (who pays) come from `business_unit` and `cost_center` in each
   `subscription.hcl`, through `local.context`. Both are required: a unit below a
