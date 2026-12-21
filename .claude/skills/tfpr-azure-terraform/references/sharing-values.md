@@ -19,13 +19,17 @@ reasoning, is
 
 ```hcl
 dependencies {
-  paths = ["../network"]
+  paths = ["../network", "../../_global/lz-vending"]
 }
 ```
 
 Add one whenever a unit needs another to exist first, even when no value
-crosses. Terragrunt orders only what is declared: nothing infers that all of
-`_foundation/` precedes `platform/`.
+crosses. It reads nothing and costs nothing. Terragrunt orders only what is
+declared: nothing infers that all of `_foundation/` precedes `platform/`.
+
+`projects.yml` sets `include_dependents: true`, so the engine re-plans the
+dependents of a changed unit in the same PR, and `tfpr apply` runs them in
+dependency order. A failed unit skips its dependents.
 
 ## 2. Convention: derive the same name
 
@@ -63,13 +67,21 @@ Pair it with a `dependencies` path so the resource exists before the read.
 
 ## 4. Secrets: Key Vault, read ephemerally
 
-A secret lives in Key Vault. The consumer reads it with an `ephemeral` block
-and hands it to a write-only `*_wo` argument, so the value reaches neither the
-plan nor the state:
+A secret lives in Key Vault, never in `.tf`, `.hcl` or tfvars, and must not
+reach the plan or the state. Two Terraform features make that possible:
+
+- An **`ephemeral` block** (Terraform 1.10 or later) reads or generates a value
+  that exists only during the run. It can only flow into another ephemeral
+  context, a write-only argument or a provider block.
+- A **write-only argument** (Terraform 1.11 or later), named `*_wo`, sends the
+  value to Azure without storing it. Terraform cannot see a rotation, so bump
+  the plain number in its partner `*_wo_version` to send the new value.
+
+Reading a secret:
 
 ```hcl
 data "azurerm_key_vault" "workload" {
-  name                = "kv-app-${local.context.environment}-${local.context.location_short}"
+  name                = "kv-app-${local.context.environment}-${local.context.location_short}-<suffix>"
   resource_group_name = "rg-app-security-${local.context.environment}-${local.context.location_short}"
 }
 
@@ -85,23 +97,46 @@ resource "azurerm_mssql_server" "this" {
 }
 ```
 
-Terraform never stores a write-only value, so it cannot see a rotation. Bump
-the `*_wo_version` number to send the new value.
+Generating a secret and storing it:
+
+```hcl
+ephemeral "random_password" "sql_admin" {
+  length  = 32
+  special = true
+}
+
+resource "azurerm_key_vault_secret" "sql_admin" {
+  name             = "sql-admin-password"
+  key_vault_id     = module.key_vault.resource_id
+  value_wo         = ephemeral.random_password.sql_admin.result
+  value_wo_version = 1
+}
+```
+
+`random` is not in the default provider set. Terraform installs
+`hashicorp/random` on init, so regenerate the
+[lock file](unit-anatomy.md#the-lock-file) after adding it.
 
 Where the service reads Key Vault itself, let it. An App Service or Functions
 app setting of the form `@Microsoft.KeyVault(SecretUri=...)`, or a Container
 Apps secret with a Key Vault reference, resolves at runtime, and Terraform
 never touches the value.
 
-Two ways leak a secret into state, and both are wrong:
+Not every resource has a `*_wo` argument yet. Check the provider docs for the
+pinned version. Where there is none, use a service-side reference, not a plain
+data source.
 
-- A plain `data "azurerm_key_vault_secret"`. Its `value` is stored in the
-  consumer's state.
-- A `dependency` output. The value lands in the producer's and the consumer's
-  state.
+These look safe and are not:
 
-Writing a secret works the same way in reverse. See
-[terraform-style.md](terraform-style.md#secrets-ephemeral-values-and-write-only-arguments).
+- A plain `data "azurerm_key_vault_secret"` stores the value in state.
+- A `dependency` output puts it in the producer's and the consumer's state, so
+  a secret is never an output.
+- A plain `random_password` resource stores its result in state.
+- `sensitive = true` on a variable or output hides a value in plan output but
+  stores it in state. Set it on a sensitive value, never count on it for a
+  secret.
+- `sops_decrypt_file` keeps a committed secret out of git, not out of state. No
+  secret passes through any Terragrunt function.
 
 ## 5. Computed value: dependency, last resort
 
@@ -118,12 +153,21 @@ inputs = {
 }
 ```
 
-The producer adds an `outputs.tf`, and the consumer adds a `variables.tf` with
-a typed `apim_gateway_url` variable. Never pass a secret this way.
+- The producer adds an `outputs.tf`. The consumer adds a `variables.tf` with a
+  typed `apim_gateway_url` variable, and the value lands in its state. Style for
+  both: [terraform-style.md](terraform-style.md#variables).
+- `mock_outputs` are used only while the producer has no state yet. Always set
+  `mock_outputs_allowed_terraform_commands` with them: without it, a mock value
+  can reach an apply.
+- Leave `skip_outputs` out. It always uses the mocks and never reads state.
+- Terragrunt passes each `inputs` key as `TF_VAR_<key>` and silently ignores one
+  with no matching variable. `terragrunt hcl validate --inputs --strict`
+  fails on one.
 
 Reaching for a `dependency` is a design signal. Either a lookup fits, or the
 two units hand each other enough computed values that they belong in one unit.
-That is why the AMBA resources and the AMBA policy share one unit.
+That is why the AMBA resources and the AMBA policy share one unit. Justify one
+in the PR.
 
 ## Cross-scope ids
 

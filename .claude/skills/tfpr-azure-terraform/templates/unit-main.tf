@@ -5,20 +5,13 @@ locals {
   name_suffix = "${local.purpose}-${local.context.environment}-${local.context.location_short}"
 
   tags = {
-    businessunit    = local.context.business_unit
-    env             = local.context.environment
-    costcenter      = local.purpose
-    app             = "${local.purpose}-<component>"
-    opsteam         = "platform-team"
-    criticality     = "medium"
-    confidentiality = "confidential"
-    "managed-by"    = "terraform"
+    "<tag name, see Tags in AGENTS.md>" = "<value>"
   }
 }
 
 module "resource_group" {
   source  = "Azure/avm-res-resources-resourcegroup/azurerm"
-  version = "0.4.0"
+  version = "<exact version from the registry>"
 
   name             = "rg-${local.name_suffix}"
   location         = local.context.location

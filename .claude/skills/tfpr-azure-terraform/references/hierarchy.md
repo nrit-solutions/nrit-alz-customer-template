@@ -19,13 +19,13 @@ unit reads. The public pages are
 
 | File | Holds | Sits at | Written by |
 | --- | --- | --- | --- |
-| `customer.hcl` | `tenant_root_id`, the foundation `location` and `location_short`, `business_unit`, `amba_action_group_email` | `live/`, once | The bootstrap, once. The repository owns it after that |
-| `tenant.hcl` | `tenant_id` | `live/`, once | Ships with the repository |
-| `subscription.hcl` | `subscription_id` | Each subscription folder, a flattened platform management group folder, `_foundation/` | You |
+| `customer.hcl` | `tenant_root_id`, the foundation `location` and `location_short`, `amba_action_group_email` | `live/`, once, where the repository has one | The bootstrap, once. The repository owns it after that |
+| `tenant.hcl` | `tenant_id`, and `tenant_root_id` where `root.hcl` reads it from here | `live/`, once | Ships with the repository |
+| `subscription.hcl` | `subscription_id`, and any other value `root.hcl` reads from it | Each subscription folder, a flattened platform management group folder, `_foundation/` | You |
 | `env.hcl` | `environment`: `prod`, `staging` or `dev` | `_foundation/`, each platform subscription, each landing zone, each environment folder | You |
 | `region.hcl` | `location`, `location_short` only | Each region folder, each `_global/` folder, `_foundation/` | You |
 
-`tenant.hcl` is one value with a placeholder fallback:
+`tenant.hcl` holds the tenant id with a placeholder fallback:
 
 ```hcl
 locals {
@@ -39,8 +39,9 @@ of that folder's subscription. Subscription, tenant and management group ids
 are identifiers, not credentials, and are committed on purpose.
 
 The foundation's `region.hcl` reads `location` and `location_short` from
-`customer.hcl`, with West Europe as the fallback. Every other `region.hcl`
-sets its own values.
+`customer.hcl`, with West Europe as the fallback. In a repository whose
+`root.hcl` does not read `customer.hcl` it holds literals. Every other
+`region.hcl` sets its own values.
 
 Templates: [subscription.hcl](../templates/subscription.hcl),
 [env.hcl](../templates/env.hcl), [region.hcl](../templates/region.hcl),
@@ -57,13 +58,15 @@ the nearest copy of each file above the unit wins. Three consequences:
 - `customer.hcl` is the one optional layer. Without it, as in an unstamped
   template, `root.hcl` uses placeholders, and the landing-zones unit rejects
   the all-zero `tenant_root_id`, so an unstamped tree never deploys a
-  hierarchy.
+  hierarchy. A repository whose `root.hcl` does not read `customer.hcl` keeps
+  `tenant_root_id` in `tenant.hcl` and has no customer values in its context.
 - Values on a sibling path are not visible. A landing zone cannot read the
-  connectivity subscription from the tree. Keep such an id as a literal local
-  in `main.tf`, with a comment naming its owner.
+  connectivity subscription from the tree. See
+  [Cross-scope ids](sharing-values.md#cross-scope-ids).
 
-Short values only in `env.hcl` and `region.hcl`: they feed resource names, and
-several Azure names cap at 24 characters.
+A layer file holds one `locals` block and nothing else, and sets every value
+`live/root.hcl` reads from it. Short values only in `env.hcl` and `region.hcl`:
+they feed resource names, and several Azure names cap at 24 characters.
 
 ## Placement rules
 
@@ -81,7 +84,8 @@ several Azure names cap at 24 characters.
   under the region folder, each with its own `env.hcl`. See
   [Several environments in one subscription](https://docs.nrit.cloud/scenarios/options/multiple-environments/).
 - **A placeholder folder** has a `README.md` and no `terragrunt.hcl`. It costs
-  nothing at plan time. When you fill it, update the README.
+  nothing at plan time, and is simpler than an `exclude` block. When you fill
+  it, update the README.
 
 ## An example tree
 
@@ -118,24 +122,23 @@ live/
                 └── storage/
 ```
 
-Copyable trees for every scenario are in the repository's `examples/` folder
-and on [Scenarios](https://docs.nrit.cloud/scenarios/).
+Copyable trees for every scenario are on
+[Scenarios](https://docs.nrit.cloud/scenarios/).
 
 ## root.hcl
 
-[../templates/root.hcl](../templates/root.hcl) is the platform contract. It
-does four things:
+The repository's own `live/root.hcl` is the platform contract. Read it before
+you write a unit, its `context` block first. It does four things:
 
-1. **Locals.** Reads `customer.hcl` with a fallback, then `tenant.hcl`,
-   `subscription.hcl`, `region.hcl` and `env.hcl`, and flattens them into eight
-   values.
+1. **Locals.** Reads `customer.hcl` with a fallback where the repository has
+   that layer, then `tenant.hcl`, `subscription.hcl`, `region.hcl` and
+   `env.hcl`, and flattens them into one set of values.
 2. **`generate "context"`.** Writes those values into the unit as
    `local.context`, one object so it cannot collide with a unit's own locals.
-3. **`remote_state`.** The azurerm backend. The key is
-   `${path_relative_to_include()}/terraform.tfstate`. The backend subscription
-   comes from `AZURE_SUBSCRIPTION_ID`, because the state account lives in the
-   management subscription while a unit may deploy elsewhere. Entra ID auth,
-   no account keys.
+   Use only the names it lists.
+3. **`remote_state`.** The azurerm backend, described in
+   [azure.md](azure.md#state-backend). It also writes `backend.tf`, so never add
+   a separate `generate "backend"`.
 4. **`generate "provider"`.** The default `azurerm`, `azapi` and `azuread`
    set, pinned to the unit's subscription and tenant, with provider
    registration turned off.
@@ -144,16 +147,37 @@ It closes with `terraform_binary = "terraform"` and the version floors.
 
 Almost nothing in `root.hcl` is yours to edit. The backend names arrive from
 the environment, and the customer values live in `customer.hcl`. Touch it only
-to raise a version floor or add a provider to the default set, and expect that
-change to re-plan every unit. Never delete the default `generate "provider"`
-block to make one unit's override work: use the deep merge described in
-[config-blocks.md](config-blocks.md#generate).
+to raise a version floor, add a provider to the default set or change the
+context values, and expect that change to re-plan every unit. For one unit that
+needs other providers, see
+[Overriding the provider block](unit-anatomy.md#overriding-the-provider-block).
+
+### The functions it uses
+
+| Function | Here |
+| --- | --- |
+| `find_in_parent_folders("<file>")` | The nearest `<file>` above the unit. Always pass the name: the bare form looks for `terragrunt.hcl` and is legacy |
+| `read_terragrunt_config(<path>)` | Reads a layer file. Its values are under `.locals.<name>` |
+| `get_env("<name>", "<default>")` | Values from the Action variables the workflows export. The placeholder default keeps the tree valid offline |
+| `path_relative_to_include()` | The unit's path, for the state key |
+| `jsonencode(<value>)` | Terraform's own. Use it for any value you interpolate into generated Terraform: it quotes and escapes |
+
+Only `customer.hcl` takes a second argument on both `find_in_parent_folders`
+and `read_terragrunt_config`, which makes it optional. Never give another layer
+file one: a missing `region.hcl` must fail, not deploy to a default region.
+
+Avoid `run_cmd`: it runs on every parse, in CI too. Terragrunt has no Azure
+functions. The full list is under
+[HCL functions](https://docs.terragrunt.com/reference/hcl/functions/).
 
 ## Validating offline
 
-Every coordinate has a placeholder, so any unit validates with no Azure
-access. Terragrunt initializes before it validates, which would configure the
-real backend, so run the pair in this order:
+Every coordinate has a placeholder, so a unit validates with no Azure access. A
+unit with a `dependency` block does not, because Terragrunt reads the other
+unit's state first: check that one in the pull request's plan.
+
+Terragrunt initializes before it validates, which would configure the real
+backend, so run the pair in this order:
 
 ```sh
 terragrunt --working-dir live/<unit> init -backend=false

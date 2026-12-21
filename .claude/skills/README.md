@@ -10,7 +10,7 @@ executed by CI.
 
 | Skill | Source | License | What it covers |
 | --- | --- | --- | --- |
-| `tfpr-azure-terraform` | Platform operator | Apache-2.0, see `LICENSE` at the repository root | Authoring and reviewing units in this repository: the unit contract, the hierarchy files and root contract, sharing values between units, Azure specifics, Terraform style, the Terragrunt 1.0 CLI, a review checklist, and ready-to-copy templates |
+| `tfpr-azure-terraform` | Platform operator | Apache-2.0, see `LICENSE` at the repository root | Authoring and reviewing units in this repository: the unit contract, the hierarchy files and root contract, sharing values between units, Azure specifics, Terraform style, the Terragrunt 1.0 CLI, choosing and upgrading modules, reading a plan, a review checklist, and ready-to-copy templates |
 
 ## How this relates to AGENTS.md
 

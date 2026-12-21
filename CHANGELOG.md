@@ -34,6 +34,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `AGENTS.md`, the repository invariants check and the `tfpr-azure-terraform`
+  skill taken from the platform skills bundle v2.1.0. Existing customer
+  repositories can take the same files; none of them changes a plan.
+  `AGENTS.md` no longer says `live/customer.hcl` holds the business unit:
+  `subscription.hcl` holds it and any other value `root.hcl` reads from it.
+  For tags it now points to `root.hcl`, the tag policy and a nearby unit
+  instead of listing tag names, key vault names get a suffix because they are
+  unique across Azure, and a grouped Renovate pull request or a module bump
+  may move more than one pin. The skill gains pages on choosing and upgrading
+  modules and on reading a plan, and carries no version numbers to copy.
+  `references/config-blocks.md`, `references/functions.md`,
+  `references/other-shapes.md` and `templates/root.hcl` are gone: their useful
+  content moved into the other pages, and an agent reads this repository's own
+  `live/root.hcl`. The invariants check fails on an engine caller line it
+  cannot read instead of skipping it, and once either engine caller group
+  (the ops and drift workflows, or the PR, unlock and review dispatch
+  callers) is present, the other must be too.
+
 - tfpr v12.10.0 to v12.11.0 in all five callers. The policy gate now warns
   when policy files exist but conftest evaluates no rule, for example a wrong
   namespace or no `deny` or `warn` rules, instead of passing quietly. With no
