@@ -34,6 +34,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `AGENTS.md` and the `tfpr-azure-terraform` skill taken from the platform
+  skills bundle v2.1.1. Existing customer repositories can take the same
+  files; none of them changes a plan.
+  `AGENTS.md` now lists only the `local.context` keys every repository has
+  (`tenant_id`, `tenant_root_id`, `subscription_id`, `location`,
+  `location_short` and `environment`) and sends the reader to this
+  repository's own `live/root.hcl` for any other key. It no longer names
+  `amba_action_group_email` as a shared key. The skill says a
+  `subscription.hcl` reads its id with `get_env` when its folder deploys into
+  the management subscription, and gives the command that finds those files.
+
 - `AGENTS.md`, the repository invariants check and the `tfpr-azure-terraform`
   skill taken from the platform skills bundle v2.1.0. Existing customer
   repositories can take the same files; none of them changes a plan.

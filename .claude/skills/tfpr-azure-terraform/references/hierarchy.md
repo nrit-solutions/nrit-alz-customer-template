@@ -33,10 +33,19 @@ locals {
 }
 ```
 
-`subscription.hcl` takes the same `get_env` form only in `_foundation/`, which
-runs in the management subscription. Everywhere else it holds the literal id
-of that folder's subscription. Subscription, tenant and management group ids
-are identifiers, not credentials, and are committed on purpose.
+A `subscription.hcl` takes the same `get_env("AZURE_SUBSCRIPTION_ID", ...)`
+form when its folder deploys into the management subscription, because the
+bootstrap sets that id as an Action variable and the workflows export it.
+`_foundation/` always does; a repository may also do it in its management
+platform folder. Every other `subscription.hcl` holds the literal id of its
+folder's subscription. To see which files read `get_env` in this repository:
+
+```bash
+grep -rl get_env --include=subscription.hcl live/
+```
+
+Subscription, tenant and management group ids are identifiers, not
+credentials, and are committed on purpose.
 
 The foundation's `region.hcl` reads `location` and `location_short` from
 `customer.hcl`, with West Europe as the fallback. In a repository whose
@@ -172,8 +181,8 @@ functions. The full list is under
 
 ## Validating offline
 
-Every coordinate has a placeholder, so a unit validates with no Azure access. A
-unit with a `dependency` block does not, because Terragrunt reads the other
+Every coordinate is a literal or has a placeholder, so a unit validates with no
+Azure access. A unit with a `dependency` block does not, because Terragrunt reads the other
 unit's state first: check that one in the pull request's plan.
 
 Terragrunt initializes before it validates, which would configure the real
