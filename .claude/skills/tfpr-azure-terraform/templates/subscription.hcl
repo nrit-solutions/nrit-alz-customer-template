@@ -1,7 +1,7 @@
 # The subscription every unit below this folder deploys into.
 
 # In the management subscription, read the id with get_env instead:
-# see references/hierarchy.md.
+# see the hierarchy page (references/hierarchy.md) of the tfpr-azure-terraform skill.
 
 locals {
   subscription_id = "00000000-0000-0000-0000-000000000000"
