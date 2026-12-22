@@ -41,7 +41,7 @@ platform folder. Every other `subscription.hcl` holds the literal id of its
 folder's subscription. To see which files read `get_env` in this repository:
 
 ```bash
-grep -rl get_env --include=subscription.hcl live/
+grep -rlE '^[^#]*get_env\(' --include=subscription.hcl live/
 ```
 
 Subscription, tenant and management group ids are identifiers, not

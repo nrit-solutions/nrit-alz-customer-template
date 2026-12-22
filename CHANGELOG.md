@@ -34,6 +34,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The `tfpr-azure-terraform` skill taken from the platform skills bundle
+  v2.1.2. Existing customer repositories can take the same files; none of
+  them changes a plan.
+  The command that lists the `subscription.hcl` files reading `get_env` now
+  skips `#` comments, so a file copied from the skill's template, whose
+  comment names `get_env`, is no longer listed by mistake. The template's
+  comment now names the hierarchy page through the skill, since
+  `references/hierarchy.md` does not resolve from a `live/` folder.
+  The list is unchanged here: only `_foundation/`.
+
 - `AGENTS.md` and the `tfpr-azure-terraform` skill taken from the platform
   skills bundle v2.1.1. Existing customer repositories can take the same
   files; none of them changes a plan.
