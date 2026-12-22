@@ -129,13 +129,13 @@ Style rules for all of it are in [terraform-style.md](terraform-style.md).
 
 `root.hcl` writes `context.tf` into the unit, so `main.tf` reads the hierarchy
 as plain Terraform. Read the `context` block in the repository's `live/root.hcl`
-first, and use only the names it lists. These are the usual ones:
+first, and use only the names it lists. Every repository has the keys in this
+table. Any other key is the repository's own choice:
 
 | Key | Comes from |
 | --- | --- |
 | `tenant_id` | `tenant.hcl` |
 | `tenant_root_id` | `customer.hcl`, else an all-zero placeholder. `tenant.hcl` in a repository without that layer |
-| `amba_action_group_email` | `customer.hcl`, else a placeholder. Not in every repository |
 | `subscription_id` | the nearest `subscription.hcl` |
 | `location`, `location_short` | the nearest `region.hcl` |
 | `environment` | the nearest `env.hcl` |

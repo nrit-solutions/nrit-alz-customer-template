@@ -118,11 +118,13 @@ nothing to gate, and it can merge green having deployed nothing.
 | `providers.tf` | Default `azurerm` + `azapi` + `azuread`. `azurerm` and `azapi` are pinned to the unit's subscription and tenant, `azuread` to its tenant |
 | `context.tf` | `local.context`, the hierarchy values |
 
-`local.context` is the only supported way to read hierarchy values in `main.tf`:
-`tenant_id`, `tenant_root_id`, `subscription_id`, `location`, `location_short`,
-`environment`, `amba_action_group_email`, and any other name in the `context`
-block of `live/root.hcl`. Without `live/customer.hcl` (the unstamped template)
-the customer values are placeholders, and the landing-zones precondition rejects
+`local.context` is the only supported way to read hierarchy values in `main.tf`.
+Every repository has `tenant_id`, `tenant_root_id`, `subscription_id`,
+`location`, `location_short` and `environment`. Other keys differ between
+repositories: read the `context` block of this repository's own
+`live/root.hcl` for them, and use only the names it lists. Where `root.hcl`
+reads `live/customer.hcl` and the file is missing (the unstamped template), the
+customer values are placeholders, and the landing-zones precondition rejects
 the all-zero `tenant_root_id`.
 
 **The hierarchy files.** `tenant.hcl` sits at `live/`, and `subscription.hcl`,
@@ -139,8 +141,8 @@ and the AMBA inbox, and the repository owns it after that. Edit it there, never 
 ancestors, so every unit must have all four above it. A region-agnostic unit
 still needs a `region.hcl`, which is why `_global/` folders carry one.
 
-**Offline by design.** Every coordinate falls back to a placeholder through
-`get_env`, so the tree generates with no Azure access. Validating offline takes
+**Offline by design.** Every coordinate is a literal or falls back to a
+placeholder through `get_env`, so the tree generates with no Azure access. Validating offline takes
 one more step, because Terragrunt auto-initializes before it validates: a plain
 `terragrunt validate` inits the real azurerm backend and fails to authorize
 against the placeholder tenant. Run `init -backend=false` first, then validate
