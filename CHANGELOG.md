@@ -9,6 +9,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `policy-remediation` workflow: after a merge to `main` that changes
+  `live/_foundation/landing-zones/`, and on manual dispatch, it scans every
+  subscription under the root management group and starts remediation tasks
+  for the diagnostic settings policy (`Deploy-Diag-LogsCat`), so resources
+  that existed before the assignment get their diagnostic settings. It reads
+  the root management group from the landing-zones architecture definition,
+  runs with the apply identity, and skips template repositories and branches
+  other than the default branch. The script is
+  `.github/scripts/policy-remediation.sh`.
+
 - Markdown lint: a pinned `markdownlint-cli2` pre-commit hook, configured in
   `.markdownlint-cli2.jsonc`, so the pre-commit job in `tfpr-pr.yml` runs it
   on every pull request. Line length (MD013) and inline HTML (MD033) are off,

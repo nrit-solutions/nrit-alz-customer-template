@@ -21,3 +21,11 @@ entry point is `nrit-solutions/tfpr`; see the troubleshooting page at
 - Every change reaches Azure through a pull request, a posted plan, a review
   and an explicit apply command. The controls are described at
   <https://docs.nrit.cloud/overview/security/>.
+  The one exception is the `policy-remediation` workflow: it signs in with
+  the apply identity without an apply command, and starts remediation tasks
+  for the diagnostic settings policy. It is acceptable because it runs only on
+  `main`, after a reviewed merge or a manual dispatch there, it takes no
+  inputs, and its script is a fixed file in this repository. The job skips
+  runs from other branches, and the `apply` environment refuses them wherever
+  it is limited to the default branch. The policy assignment's own identity deploys the settings,
+  so the job changes nothing the reviewed policy did not already ask for.

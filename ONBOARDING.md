@@ -23,7 +23,14 @@ has the commands and what to expect.
 7. Open the first pull request and comment `tfpr apply`; see
    [Open the first pull request](https://docs.nrit.cloud/setup/quickstart/#4-open-the-first-pull-request)
    and [First apply](https://docs.nrit.cloud/setup/quickstart/#5-first-apply).
-8. Confirm the license variables are set, or `tfpr apply` is refused; see
+8. Merge the first pull request. The merge starts the `policy-remediation`
+   workflow, which gives the resources that existed before the diagnostic
+   settings policy their diagnostic settings. It runs after every merge to
+   `main` that changes `live/_foundation/landing-zones/`, such as its lock file
+   from step 3. If the first merge did not start it, or to run it again, use
+   **Run workflow** on its Actions page or
+   `gh workflow run policy-remediation.yml`.
+9. Confirm the license variables are set, or `tfpr apply` is refused; see
    [License](https://docs.nrit.cloud/reference/license/).
 
 A repository that cannot call an external workflow can vendor the engine
