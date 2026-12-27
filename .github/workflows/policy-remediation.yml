@@ -1,0 +1,51 @@
+# Runs with the apply identity outside tfpr apply: the merge is reviewed, the script is fixed and the policy's own identity changes the resources.
+name: policy-remediation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - live/_foundation/landing-zones/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: policy-remediation
+  cancel-in-progress: false
+
+jobs:
+  remediate:
+    if: github.event.repository.is_template != true && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    environment: ${{ vars.TFPR_APPLY_ENVIRONMENT || 'apply' }}
+    timeout-minutes: 120  # the script stops itself after 100 minutes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Read the root management group
+        id: root
+        run: |
+          roots=$(jq -r '.management_groups[] | select(.parent_id == null) | .id' \
+            live/_foundation/landing-zones/lib/architecture_definitions/*.alz_architecture_definition.json)
+          if [ "$(grep -c . <<<"$roots")" -ne 1 ] || ! grep -qE '^[A-Za-z0-9._()-]{1,90}$' <<<"$roots"; then
+            echo "::error::Expected one root management group in the landing-zones architecture definitions, found: $(tr '\n' ' ' <<<"${roots:-none}")"
+            exit 1
+          fi
+          echo "id=$roots" >>"$GITHUB_OUTPUT"
+
+      - name: Azure login (OIDC)
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Remediate Deploy-Diag-LogsCat
+        env:
+          ROOT_MG: ${{ steps.root.outputs.id }}
+          ASSIGNMENT_NAME: Deploy-Diag-LogsCat
+          RUN_TAG: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: .github/scripts/policy-remediation.sh
